@@ -1,0 +1,23 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isPairMember(pairId) {
+      return isSignedIn() &&
+        firestore.exists(/databases/(default)/documents/pairs/$(pairId)) &&
+        firestore.get(/databases/(default)/documents/pairs/$(pairId)).data.memberUids.size() == 2 &&
+        request.auth.uid in firestore.get(/databases/(default)/documents/pairs/$(pairId)).data.memberUids;
+    }
+
+    match /pairs/{pairId}/moments/{fileName} {
+      allow read: if isPairMember(pairId);
+      allow write: if isPairMember(pairId) &&
+        request.resource.size <= 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*');
+      allow delete: if isPairMember(pairId);
+    }
+  }
+}

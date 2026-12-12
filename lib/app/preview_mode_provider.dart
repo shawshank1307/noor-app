@@ -1,0 +1,88 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noor/features/auth/domain/user_profile.dart';
+import 'package:noor/features/moments/domain/moment_model.dart';
+import 'package:noor/features/pairing/domain/pair_model.dart';
+
+/// Enables an interactive offline/demo session when Firebase config files
+/// (`google-services.json` / `GoogleService-Info.plist`) are not yet attached.
+class PreviewModeNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void enter() => state = true;
+  void exit() => state = false;
+}
+
+final previewModeProvider = NotifierProvider<PreviewModeNotifier, bool>(
+  PreviewModeNotifier.new,
+);
+
+const previewUserId = 'preview-you';
+const previewPartnerId = 'preview-partner';
+const previewPairId = 'preview-pair';
+
+const previewUserProfile = UserProfile(
+  uid: previewUserId,
+  displayName: 'You',
+  pairId: previewPairId,
+);
+
+final previewPairModel = PairModel(
+  id: previewPairId,
+  memberUids: const [previewUserId, previewPartnerId],
+  members: const {
+    previewUserId: PairMemberInfo(uid: previewUserId, displayName: 'You'),
+    previewPartnerId: PairMemberInfo(
+      uid: previewPartnerId,
+      displayName: 'Her',
+    ),
+  },
+  createdAt: DateTime(2026, 12, 1),
+);
+
+List<MomentModel> buildInitialPreviewMoments() {
+  final now = DateTime.now();
+  return [
+    MomentModel(
+      id: 'demo-4',
+      pairId: previewPairId,
+      senderUid: previewPartnerId,
+      senderName: 'Her',
+      imageUrl: 'asset:assets/branding/sample_moment.jpg',
+      caption: 'Saved you a warm cup by the window',
+      type: MomentType.photo,
+      createdAt: now.subtract(const Duration(minutes: 4)),
+      likedBy: const [previewUserId],
+    ),
+    MomentModel(
+      id: 'demo-3',
+      pairId: previewPairId,
+      senderUid: previewUserId,
+      senderName: 'You',
+      imageUrl: '',
+      caption: 'Be right there in 10 minutes',
+      type: MomentType.text,
+      createdAt: now.subtract(const Duration(minutes: 7)),
+    ),
+    MomentModel(
+      id: 'demo-2',
+      pairId: previewPairId,
+      senderUid: previewUserId,
+      senderName: 'You',
+      imageUrl: '',
+      caption: 'Bringing cinnamon cookies too',
+      type: MomentType.text,
+      createdAt: now.subtract(const Duration(minutes: 8)),
+    ),
+    MomentModel(
+      id: 'demo-1',
+      pairId: previewPairId,
+      senderUid: previewPartnerId,
+      senderName: 'Her',
+      imageUrl: '',
+      caption: 'Just finished putting up the lights!',
+      type: MomentType.text,
+      createdAt: now.subtract(const Duration(minutes: 15)),
+    ),
+  ];
+}

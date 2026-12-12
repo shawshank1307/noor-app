@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Noor</string>
+    <string name="widget_small_description">Your partner\'s latest moment in a frameless soft-bubble square.</string>
+    <string name="widget_medium_description">Your partner\'s latest photo or message bubble with time ago.</string>
+</resources>
