@@ -17,15 +17,15 @@ struct WidgetTheme {
         case "wada_diamine_naples":
             return WidgetTheme(
                 id: "wada_diamine_naples",
-                bgTop: Color(hex: 0xF6F8F3),
-                bgBottom: Color(hex: 0xEAEEE6),
+                bgTop: Color(hex: 0xFBF5EC),
+                bgBottom: Color(hex: 0xF3EADB),
                 receivedBubble: Color(hex: 0xFFFFFF),
-                sentBubble: Color(hex: 0x1A7444),
-                accentGold: Color(hex: 0xE2B540),
-                highlightRed: Color(hex: 0xA72144),
-                textPrimary: Color(hex: 0x1A2622),
-                textSecondary: Color(hex: 0x4C5E57),
-                timePillBg: Color(hex: 0x14211C).opacity(0.58)
+                sentBubble: Color(hex: 0x1E5B45),
+                accentGold: Color(hex: 0xC9972B),
+                highlightRed: Color(hex: 0x1E5B45),
+                textPrimary: Color(hex: 0x1E2622),
+                textSecondary: Color(hex: 0x4D5E55),
+                timePillBg: Color(hex: 0x1E2622).opacity(0.74)
             )
         case "wada_vandyke_turquoise":
             return WidgetTheme(
@@ -33,51 +33,38 @@ struct WidgetTheme {
                 bgTop: Color(hex: 0xF4FAF7),
                 bgBottom: Color(hex: 0xE7F2EC),
                 receivedBubble: Color(hex: 0xFFFFFF),
-                sentBubble: Color(hex: 0x82241F),
-                accentGold: Color(hex: 0xF27291),
-                highlightRed: Color(hex: 0x82241F),
+                sentBubble: Color(hex: 0x962939),
+                accentGold: Color(hex: 0xC9972B),
+                highlightRed: Color(hex: 0x962939),
                 textPrimary: Color(hex: 0x23181A),
                 textSecondary: Color(hex: 0x5A4B4E),
-                timePillBg: Color(hex: 0x211819).opacity(0.58)
-            )
-        case "wada_brick_sulpher":
-            return WidgetTheme(
-                id: "wada_brick_sulpher",
-                bgTop: Color(hex: 0xFCF9EE),
-                bgBottom: Color(hex: 0xF4EEDC),
-                receivedBubble: Color(hex: 0xFFFFFF),
-                sentBubble: Color(hex: 0xA84222),
-                accentGold: Color(hex: 0xFDC57E),
-                highlightRed: Color(hex: 0xA84222),
-                textPrimary: Color(hex: 0x261D17),
-                textSecondary: Color(hex: 0x62554B),
-                timePillBg: Color(hex: 0x241B14).opacity(0.58)
+                timePillBg: Color(hex: 0x23181A).opacity(0.72)
             )
         case "wada_candlelight_night":
             return WidgetTheme(
                 id: "wada_candlelight_night",
-                bgTop: Color(hex: 0x191412),
-                bgBottom: Color(hex: 0x120E0D),
-                receivedBubble: Color(hex: 0x2A221F),
-                sentBubble: Color(hex: 0x9E3746),
-                accentGold: Color(hex: 0xD99B52),
-                highlightRed: Color(hex: 0xD96B78),
-                textPrimary: Color(hex: 0xF5EDE3),
-                textSecondary: Color(hex: 0xC2B3A6),
-                timePillBg: Color(hex: 0x0E0A09).opacity(0.72)
+                bgTop: Color(hex: 0x130D0F),
+                bgBottom: Color(hex: 0x0C0709),
+                receivedBubble: Color(hex: 0x241A1D),
+                sentBubble: Color(hex: 0xC23A55),
+                accentGold: Color(hex: 0xE4BB62),
+                highlightRed: Color(hex: 0xC23A55),
+                textPrimary: Color(hex: 0xF8EDE8),
+                textSecondary: Color(hex: 0xBBA8A6),
+                timePillBg: Color(hex: 0x130D0F).opacity(0.84)
             )
         default:
             return WidgetTheme(
                 id: "wada_pompeian_ivory",
-                bgTop: Color(hex: 0xFCF9F2),
-                bgBottom: Color(hex: 0xF3ECE0),
+                bgTop: Color(hex: 0xFBF5EC),
+                bgBottom: Color(hex: 0xF3EADB),
                 receivedBubble: Color(hex: 0xFFFFFF),
-                sentBubble: Color(hex: 0xAB2439),
-                accentGold: Color(hex: 0xE2B540),
-                highlightRed: Color(hex: 0xAB2439),
-                textPrimary: Color(hex: 0x1F1918),
-                textSecondary: Color(hex: 0x5D534D),
-                timePillBg: Color(hex: 0x1B1513).opacity(0.58)
+                sentBubble: Color(hex: 0xA3182F),
+                accentGold: Color(hex: 0xC9972B),
+                highlightRed: Color(hex: 0xA3182F),
+                textPrimary: Color(hex: 0x2B1A1F),
+                textSecondary: Color(hex: 0x6A5558),
+                timePillBg: Color(hex: 0x2B1A1F).opacity(0.72)
             )
         }
     }

@@ -18,7 +18,32 @@ enum MomentType {
   }
 }
 
-/// Shared text note, photo, or drawing moment stored in `pairs/{pairId}/moments/{momentId}`.
+/// Supported couple reactions (`heart`, `hug`, `kiss`).
+class MomentReactions {
+  const MomentReactions._();
+
+  static const String heart = 'heart';
+  static const String hug = 'hug';
+  static const String kiss = 'kiss';
+
+  static String glyphFor(String? key) {
+    return switch (key) {
+      hug => '🤗',
+      kiss => '😘',
+      _ => '♥',
+    };
+  }
+
+  static String labelFor(String? key) {
+    return switch (key) {
+      hug => 'Hug',
+      kiss => 'Kiss',
+      _ => 'Heart',
+    };
+  }
+}
+
+/// Shared photo or drawing moment stored in `pairs/{pairId}/moments/{momentId}`.
 class MomentModel {
   const MomentModel({
     required this.id,
@@ -30,6 +55,7 @@ class MomentModel {
     required this.type,
     required this.createdAt,
     this.likedBy = const [],
+    this.reactions = const {},
     this.themeId,
     this.replyToMomentId,
     this.replyPreview,
@@ -44,6 +70,7 @@ class MomentModel {
   final MomentType type;
   final DateTime createdAt;
   final List<String> likedBy;
+  final Map<String, String> reactions;
   final String? themeId;
   final String? replyToMomentId;
   final String? replyPreview;
@@ -56,12 +83,25 @@ class MomentModel {
       replyPreview != null &&
       replyPreview!.trim().isNotEmpty;
 
-  bool isLikedBy(String uid) => likedBy.contains(uid);
+  String? reactionFor(String uid) {
+    final mapped = reactions[uid];
+    if (mapped != null && mapped.isNotEmpty) return mapped;
+    return likedBy.contains(uid) ? MomentReactions.heart : null;
+  }
+
+  bool isLikedBy(String uid) => reactionFor(uid) != null;
+
+  String? get badgeReactionKey {
+    if (reactions.isNotEmpty) return reactions.values.first;
+    if (likedBy.isNotEmpty) return MomentReactions.heart;
+    return null;
+  }
 
   bool isFromPartner(String myUid) => senderUid != myUid;
 
   MomentModel copyWith({
     List<String>? likedBy,
+    Map<String, String>? reactions,
   }) {
     return MomentModel(
       id: id,
@@ -73,6 +113,7 @@ class MomentModel {
       type: type,
       createdAt: createdAt,
       likedBy: likedBy ?? this.likedBy,
+      reactions: reactions ?? this.reactions,
       themeId: themeId,
       replyToMomentId: replyToMomentId,
       replyPreview: replyPreview,
@@ -99,6 +140,7 @@ class MomentModel {
           caption.length > maxLen ? caption.substring(0, maxLen) : caption,
       'type': type.value,
       'likedBy': likedBy,
+      if (reactions.isNotEmpty) 'reactions': reactions,
       if (themeId != null) 'themeId': themeId,
       if (replyToMomentId != null && replyToMomentId!.isNotEmpty)
         'replyToMomentId': replyToMomentId,
@@ -117,6 +159,14 @@ class MomentModel {
     final rawLikes = (data['likedBy'] as List<dynamic>? ?? [])
         .map((e) => e.toString())
         .toList();
+    final rawReactions = data['reactions'];
+    final parsedReactions = <String, String>{};
+    if (rawReactions is Map) {
+      rawReactions.forEach((k, v) {
+        parsedReactions[k.toString()] = v.toString();
+      });
+    }
+
     return MomentModel(
       id: id,
       pairId: data['pairId'] as String? ?? pairId,
@@ -129,6 +179,7 @@ class MomentModel {
       type: MomentType.fromValue(data['type'] as String?),
       createdAt: created is Timestamp ? created.toDate() : DateTime.now(),
       likedBy: rawLikes,
+      reactions: parsedReactions,
       themeId: data['themeId'] as String?,
       replyToMomentId: data['replyToMomentId'] as String?,
       replyPreview: data['replyPreview'] as String?,

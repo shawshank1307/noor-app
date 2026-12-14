@@ -70,14 +70,22 @@ void main() {
       await tester.tap(find.byTooltip('Redo'));
       await tester.pumpAndSettle();
 
-      // Clear removes all strokes cleanly and disables Use drawing.
+      // Verify stamps and dot-grid actions exist.
+      expect(find.byTooltip('Heart stamp'), findsOneWidget);
+      expect(find.byTooltip('Sparkle stamp'), findsOneWidget);
+
+      // Clear removes all strokes cleanly and prompts inline if empty on send.
       await tester.tap(find.byTooltip('Clear canvas'));
       await tester.pumpAndSettle();
 
-      final useButton = tester.widget<GoldButton>(
-        find.widgetWithText(GoldButton, 'Use drawing'),
+      final sendButton = find.widgetWithText(GoldButton, 'Send to her widget');
+      expect(sendButton, findsOneWidget);
+      await tester.tap(sendButton);
+      await tester.pump();
+      expect(
+        find.text('Draw or stamp something on the pad first.'),
+        findsOneWidget,
       );
-      expect(useButton.onPressed, isNull);
     },
   );
 

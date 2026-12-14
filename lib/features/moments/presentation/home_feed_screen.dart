@@ -40,12 +40,14 @@ class _MoodPreset {
   final IconData icon;
 }
 
+/// 6 gentle mood options per Noor UI V2.
 const _moodPresets = <_MoodPreset>[
   _MoodPreset('coffee', 'Calm', LucideIcons.coffee),
   _MoodPreset('heart', 'Missing you', LucideIcons.heart),
-  _MoodPreset('moon', 'Tired', LucideIcons.moon),
+  _MoodPreset('moon', 'Sleepy', LucideIcons.moon),
   _MoodPreset('sparkles', 'Warm', LucideIcons.sparkles),
   _MoodPreset('book', 'Busy, with you', LucideIcons.bookOpen),
+  _MoodPreset('smile', 'Thinking of you', LucideIcons.sun),
 ];
 
 IconData _moodIconFor(String? keyOrEmoji) {
@@ -55,13 +57,14 @@ IconData _moodIconFor(String? keyOrEmoji) {
     'moon' || '🌙' => LucideIcons.moon,
     'sparkles' || '✨' => LucideIcons.sparkles,
     'book' || '📖' => LucideIcons.bookOpen,
-    _ => LucideIcons.smile,
+    'smile' => LucideIcons.sun,
+    _ => LucideIcons.heart,
   };
 }
 
 /// Focused two-person Widget & Sketch companion screen.
-/// Shows your partner's latest photo/drawing live-synced to your Home Screen widget,
-/// the latest frame you sent to theirs, your shared visual keepsakes grid,
+/// Shows your partner's latest frame on your widget, 3 gentle reactions (♥ 🤗 😘),
+/// your live mood, optional "days until we meet" counter, "THIS WEEK" memory strip,
 /// and direct Send Photo / Draw actions (zero texting clutter).
 class HomeFeedScreen extends ConsumerStatefulWidget {
   const HomeFeedScreen({super.key});
@@ -76,8 +79,8 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
   int _heartPulseTrigger = 0;
   String? _lastSyncedPartnerMomentId;
   bool _checkedNotifications = false;
-  DateTime? _nudgeCooldownUntil;
-  Timer? _cooldownTimer;
+  bool _justSentRecent = false;
+  Timer? _sentStateTimer;
 
   @override
   void initState() {
@@ -87,7 +90,7 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
 
   @override
   void dispose() {
-    _cooldownTimer?.cancel();
+    _sentStateTimer?.cancel();
     _scrollController.dispose();
     super.dispose();
   }
@@ -140,7 +143,14 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
       ),
     );
     if (sent == true && mounted) {
-      setState(() => _heartPulseTrigger += 1);
+      setState(() {
+        _heartPulseTrigger += 1;
+        _justSentRecent = true;
+      });
+      _sentStateTimer?.cancel();
+      _sentStateTimer = Timer(const Duration(seconds: 6), () {
+        if (mounted) setState(() => _justSentRecent = false);
+      });
     }
   }
 
@@ -151,15 +161,20 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
     }
   }
 
-  Future<void> _toggleHeart(MomentModel moment, String myUid) async {
-    await HapticFeedback.mediumImpact();
-    if (!moment.isLikedBy(myUid)) {
+  Future<void> _reactToMoment(
+    MomentModel moment,
+    String myUid, {
+    String reactionKey = MomentReactions.heart,
+  }) async {
+    HapticFeedback.mediumImpact();
+    if (moment.reactionFor(myUid) != reactionKey) {
       setState(() => _heartPulseTrigger += 1);
     }
     try {
       await ref.read(momentsRepositoryProvider).toggleReaction(
             moment: moment,
             userUid: myUid,
+            reactionKey: reactionKey,
           );
     } catch (e) {
       if (mounted) {
@@ -170,52 +185,53 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
     }
   }
 
-  Future<void> _sendNudge({
-    required String pairId,
-    required String myUid,
-    required String partnerName,
-  }) async {
-    final now = DateTime.now();
-    if (_nudgeCooldownUntil != null && now.isBefore(_nudgeCooldownUntil!)) {
-      return;
-    }
-
-    await HapticFeedback.mediumImpact();
-    setState(() {
-      _heartPulseTrigger += 1;
-      _nudgeCooldownUntil = now.add(const Duration(seconds: 60));
-    });
-    _cooldownTimer?.cancel();
-    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-      if (_nudgeCooldownUntil == null ||
-          !DateTime.now().isBefore(_nudgeCooldownUntil!)) {
-        timer.cancel();
-        setState(() => _nudgeCooldownUntil = null);
-      } else {
-        setState(() {});
-      }
-    });
-
-    try {
-      await ref.read(pairingRepositoryProvider).sendNudge(
-            pairId: pairId,
-            uid: myUid,
-          );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Sent a quiet tap to $partnerName.')),
+  Future<void> _openReactionMenu(MomentModel moment, String myUid) async {
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        final palette = ctx.jaan;
+        final activeKey = moment.reactionFor(myUid);
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 22),
+          child: GlassPanel(
+            borderRadius: 24,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Send a reaction to her widget',
+                  style: JaanTheme.serifItalic(
+                    fontSize: 20,
+                    color: palette.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    for (final key in const [
+                      MomentReactions.heart,
+                      MomentReactions.hug,
+                      MomentReactions.kiss,
+                    ])
+                      _ReactionOptionButton(
+                        glyph: MomentReactions.glyphFor(key),
+                        label: MomentReactions.labelFor(key),
+                        selected: activeKey == key,
+                        onTap: () => Navigator.of(ctx).pop(key),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppFailure.from(e).message)),
-        );
-      }
+      },
+    );
+    if (chosen != null) {
+      await _reactToMoment(moment, myUid, reactionKey: chosen);
     }
   }
 
@@ -232,7 +248,7 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
         return Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
           child: GlassPanel(
-            borderRadius: 26,
+            borderRadius: 24,
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -264,7 +280,7 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                         label: Text(preset.label),
                         selected: currentMe?.statusText == preset.label,
                         selectedColor:
-                            palette.romanticAccent.withValues(alpha: 0.16),
+                            palette.romanticAccent.withValues(alpha: 0.14),
                         backgroundColor: palette.bgBottom,
                         side: BorderSide(
                           color: currentMe?.statusText == preset.label
@@ -334,7 +350,6 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
 
     final watchedPair = ref.watch(activePairProvider).value;
     final pair = inPreview ? (watchedPair ?? previewPairModel) : watchedPair;
-    final pairId = pair?.id ?? (inPreview ? previewPairId : '');
     final partner = pair?.partnerFor(myUid);
     final me = pair?.meFor(myUid);
     final partnerName = partner?.displayName ?? 'Partner';
@@ -344,12 +359,9 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
     final pendingUpload = ref.watch(momentUploadControllerProvider);
     final isOnline = ref.watch(isOnlineProvider).value ?? true;
     final settings = ref.watch(settingsControllerProvider);
+    final meetupDays = settings.daysUntilMeetup();
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
 
-    final now = DateTime.now();
-    final nudgeInCooldown =
-        _nudgeCooldownUntil != null && now.isBefore(_nudgeCooldownUntil!);
-
-    // Sync partner's newest photo or drawing automatically to this device's Home Screen widget.
     ref.listen<AsyncValue<List<MomentModel>>>(momentsStreamProvider, (prev, next) {
       final list = next.value;
       if (list == null || list.isEmpty || myUid.isEmpty) return;
@@ -369,7 +381,7 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
 
     return Scaffold(
       body: JaanScaffoldBackground(
-        overlay: SnowOverlay(enabled: settings.snowEnabled),
+        overlay: SnowOverlay(enabled: settings.snowEnabled && !reducedMotion),
         child: SafeArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -381,15 +393,8 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                   partnerStatusEmoji: partner?.statusEmoji,
                   partnerStatusText: partner?.statusText,
                   daysTogether: daysCount,
+                  meetupDays: meetupDays,
                   inPreview: inPreview,
-                  nudgeInCooldown: nudgeInCooldown,
-                  onNudge: pairId.isEmpty || myUid.isEmpty
-                      ? null
-                      : () => _sendNudge(
-                            pairId: pairId,
-                            myUid: myUid,
-                            partnerName: partnerName,
-                          ),
                   onSettingsTap: () => context.push(JaanRoutes.settings),
                 ),
               ),
@@ -400,38 +405,42 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                     _SelfMoodChip(
                       emoji: me?.statusEmoji,
                       statusText: me?.statusText,
-                      onTap: pairId.isEmpty || myUid.isEmpty
+                      onTap: (pair == null || myUid.isEmpty)
                           ? null
                           : () => _openMoodPicker(
-                                pairId: pairId,
+                                pairId: pair.id,
                                 myUid: myUid,
                                 currentMe: me,
                               ),
                     ),
                     const Spacer(),
+                    // Evergreen live badge
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 11,
-                        vertical: 6,
+                        vertical: 7,
                       ),
                       decoration: BoxDecoration(
                         color: palette.glassTint,
                         borderRadius: BorderRadius.circular(999),
                         border: Border.all(
-                          color: palette.outline.withValues(alpha: 0.25),
+                          color: palette.outline.withValues(alpha: 0.24),
                         ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            LucideIcons.smartphone,
-                            size: 13,
-                            color: palette.pineAccent,
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: palette.pineAccent,
+                            ),
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            'Live widget sync',
+                            'Widget live',
                             style: Theme.of(context)
                                 .textTheme
                                 .labelSmall
@@ -483,8 +492,8 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                           return JaanEmptyView(
                             title: 'Your frame is clear',
                             subtitle:
-                                'Send a photo or draw a quick sketch—it updates straight on $partnerName\'s Home Screen widget.',
-                            actionLabel: 'Send Photo',
+                                'Send a photo or draw a quick sketch—it pins straight onto $partnerName\'s Home Screen widget.',
+                            actionLabel: 'Send photo',
                             onAction: _openSendSheet,
                           );
                         }
@@ -502,16 +511,12 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                               orElse: () => null,
                             );
 
-                        final gridMoments = partnerLatest == null
-                            ? mediaMoments
-                            : mediaMoments
-                                .where((m) => m.id != partnerLatest.id)
-                                .toList();
+                        final thisWeekItems = mediaMoments.take(5).toList();
 
                         return ListView(
                           key: const ValueKey('noor_widget_home_list'),
                           controller: _scrollController,
-                          padding: const EdgeInsets.fromLTRB(14, 4, 14, 18),
+                          padding: const EdgeInsets.fromLTRB(14, 4, 14, 16),
                           children: [
                             // 1. Primary Hero Card — Partner's frame on YOUR widget
                             _WidgetHeroCard(
@@ -523,72 +528,49 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                                   : () => _openDetail(partnerLatest),
                               onDoubleTap: partnerLatest == null
                                   ? null
-                                  : () => _toggleHeart(partnerLatest, myUid),
+                                  : () => _reactToMoment(partnerLatest, myUid),
                               onHeartTap: partnerLatest == null
                                   ? null
-                                  : () => _toggleHeart(partnerLatest, myUid),
+                                  : () => _reactToMoment(partnerLatest, myUid),
+                              onHeartLongPress: partnerLatest == null
+                                  ? null
+                                  : () => _openReactionMenu(
+                                        partnerLatest,
+                                        myUid,
+                                      ),
                             ),
 
-                            // 2. Compact strip showing what YOU put on HER widget
                             if (myLatest != null) ...[
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 10),
                               _SentToPartnerBar(
                                 moment: myLatest,
                                 partnerName: partnerName,
+                                sendStateLabel: _justSentRecent
+                                    ? 'Delivered · Seen on widget'
+                                    : 'Seen on widget',
                                 onTap: () => _openDetail(myLatest),
                               ),
                             ],
 
-                            // 3. Keepsake History Wall (photos & drawings)
-                            if (gridMoments.isNotEmpty) ...[
-                              const SizedBox(height: 20),
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    'RECENT FRAMES',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelSmall
-                                        ?.copyWith(
-                                          letterSpacing: 1.3,
-                                          fontWeight: FontWeight.w700,
-                                          color: palette.romanticAccent,
-                                        ),
+                            // 2. THIS WEEK 5-slot Memory Strip (no dead empty void)
+                            const SizedBox(height: 16),
+                            Text(
+                              'THIS WEEK',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(
+                                    letterSpacing: 1.2,
+                                    fontWeight: FontWeight.w700,
+                                    color: palette.textSecondary,
                                   ),
-                                  Text(
-                                    '${mediaMoments.length} saved',
-                                    style:
-                                        Theme.of(context).textTheme.labelSmall,
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              GridView.builder(
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                gridDelegate:
-                                    const SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: 2,
-                                  crossAxisSpacing: 12,
-                                  mainAxisSpacing: 12,
-                                  childAspectRatio: 0.80,
-                                ),
-                                itemCount: gridMoments.length,
-                                itemBuilder: (context, index) {
-                                  final item = gridMoments[index];
-                                  return _KeepsakeFrameTile(
-                                    moment: item,
-                                    isMine: item.senderUid == myUid,
-                                    isLiked: item.isLikedBy(myUid),
-                                    onTap: () => _openDetail(item),
-                                    onDoubleTap: () =>
-                                        _toggleHeart(item, myUid),
-                                  );
-                                },
-                              ),
-                            ],
+                            ),
+                            const SizedBox(height: 8),
+                            _ThisWeekStrip(
+                              items: thisWeekItems,
+                              onTapItem: _openDetail,
+                              onTapEmpty: _openSendSheet,
+                            ),
                           ],
                         );
                       },
@@ -600,7 +582,7 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+                padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
                 child: _WidgetActionDock(
                   onSendPhoto: _openSendSheet,
                   onDraw: _openDrawThenSend,
@@ -620,9 +602,8 @@ class _CoupleMasthead extends StatelessWidget {
     required this.partnerStatusEmoji,
     required this.partnerStatusText,
     required this.daysTogether,
+    required this.meetupDays,
     required this.inPreview,
-    required this.nudgeInCooldown,
-    required this.onNudge,
     required this.onSettingsTap,
   });
 
@@ -630,9 +611,8 @@ class _CoupleMasthead extends StatelessWidget {
   final String? partnerStatusEmoji;
   final String? partnerStatusText;
   final int daysTogether;
+  final int? meetupDays;
   final bool inPreview;
-  final bool nudgeInCooldown;
-  final VoidCallback? onNudge;
   final VoidCallback onSettingsTap;
 
   @override
@@ -640,9 +620,11 @@ class _CoupleMasthead extends StatelessWidget {
     final palette = context.jaan;
     final hasStatus =
         (partnerStatusText != null && partnerStatusText!.trim().isNotEmpty);
+    final meetupSuffix =
+        meetupDays != null ? ' · ${meetupDays}d to meet' : '';
     final statusSubtitle = hasStatus
-        ? '${partnerStatusText!.trim()} · Day $daysTogether'
-        : 'Paired · Day $daysTogether';
+        ? '${partnerStatusText!.trim()} · Day $daysTogether$meetupSuffix'
+        : 'Day $daysTogether$meetupSuffix';
 
     return GlassPanel(
       borderRadius: 22,
@@ -681,7 +663,7 @@ class _CoupleMasthead extends StatelessWidget {
                         child: Text(
                           'Preview',
                           style: TextStyle(
-                            fontSize: 10,
+                            fontSize: 12,
                             fontWeight: FontWeight.w600,
                             color: palette.romanticAccent,
                           ),
@@ -692,22 +674,12 @@ class _CoupleMasthead extends StatelessWidget {
                 ),
                 Row(
                   children: [
-                    if (hasStatus)
-                      Icon(
-                        _moodIconFor(partnerStatusEmoji),
-                        size: 12,
-                        color: palette.pineAccent,
-                      )
-                    else
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: palette.pineAccent,
-                        ),
-                      ),
-                    const SizedBox(width: 6),
+                    Icon(
+                      _moodIconFor(partnerStatusEmoji),
+                      size: 13,
+                      color: palette.pineAccent,
+                    ),
+                    const SizedBox(width: 5),
                     Flexible(
                       child: Text(
                         statusSubtitle,
@@ -725,23 +697,8 @@ class _CoupleMasthead extends StatelessWidget {
             ),
           ),
           GlassIconButton(
-            icon: LucideIcons.heartHandshake,
-            tooltip: nudgeInCooldown
-                ? 'Sent a tap recently'
-                : 'Send thinking-of-you tap',
-            size: 46,
-            iconSize: 19,
-            iconColor: nudgeInCooldown
-                ? palette.onSentBubble
-                : palette.romanticAccent,
-            backgroundColor:
-                nudgeInCooldown ? palette.sentBubble : palette.bgBottom,
-            onPressed: nudgeInCooldown ? null : onNudge,
-          ),
-          const SizedBox(width: 8),
-          GlassIconButton(
             icon: LucideIcons.settings,
-            tooltip: 'Theme and settings',
+            tooltip: 'Your space & settings',
             size: 46,
             onPressed: onSettingsTap,
           ),
@@ -783,7 +740,7 @@ class _SelfMoodChip extends StatelessWidget {
               color: palette.glassTint,
               borderRadius: BorderRadius.circular(999),
               border: Border.all(
-                color: palette.outline.withValues(alpha: 0.28),
+                color: palette.outline.withValues(alpha: 0.24),
               ),
             ),
             child: Row(
@@ -819,6 +776,7 @@ class _WidgetHeroCard extends StatelessWidget {
     this.onTap,
     this.onDoubleTap,
     this.onHeartTap,
+    this.onHeartLongPress,
   });
 
   final MomentModel? moment;
@@ -827,14 +785,15 @@ class _WidgetHeroCard extends StatelessWidget {
   final VoidCallback? onTap;
   final VoidCallback? onDoubleTap;
   final VoidCallback? onHeartTap;
+  final VoidCallback? onHeartLongPress;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.jaan;
     if (moment == null) {
       return GlassPanel(
-        borderRadius: 24,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 30),
+        borderRadius: 22,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
         child: Column(
           children: [
             Icon(
@@ -852,7 +811,7 @@ class _WidgetHeroCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'As soon as $partnerName snaps a photo or draws something, it shows here and updates on your Home Screen widget.',
+              'As soon as $partnerName sends a photo or sketch, it pins right onto your Home Screen widget.',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium,
             ),
@@ -862,10 +821,12 @@ class _WidgetHeroCard extends StatelessWidget {
     }
 
     final item = moment!;
-    final isLiked = item.isLikedBy(myUid);
+    final myReaction = item.reactionFor(myUid);
+    final isLiked = myReaction != null;
+    final badgeGlyph = MomentReactions.glyphFor(myReaction);
 
     return GlassPanel(
-      borderRadius: 24,
+      borderRadius: 22,
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -874,18 +835,10 @@ class _WidgetHeroCard extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
             child: Row(
               children: [
-                Icon(
-                  item.type == MomentType.drawing
-                      ? LucideIcons.penTool
-                      : LucideIcons.camera,
-                  size: 14,
-                  color: palette.romanticAccent,
-                ),
-                const SizedBox(width: 6),
                 Text(
                   'ON YOUR WIDGET · FROM $partnerName'.toUpperCase(),
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        letterSpacing: 1.1,
+                        letterSpacing: 1.0,
                         fontWeight: FontWeight.w700,
                         color: palette.romanticAccent,
                       ),
@@ -900,7 +853,7 @@ class _WidgetHeroCard extends StatelessWidget {
           ),
           SoftMediaBubble(
             fullWidth: true,
-            height: 276,
+            height: 244,
             isMine: false,
             isLiked: isLiked,
             timestampLabel: item.senderName,
@@ -931,15 +884,46 @@ class _WidgetHeroCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 10),
-              GlassIconButton(
-                icon: LucideIcons.heart,
-                tooltip: isLiked ? 'Unlike moment' : 'Send heart',
-                size: 46,
-                iconColor:
-                    isLiked ? palette.onSentBubble : palette.romanticAccent,
-                backgroundColor:
-                    isLiked ? palette.sentBubble : palette.bgBottom,
-                onPressed: onHeartTap,
+              Tooltip(
+                message: 'Tap to heart, hold for more reactions',
+                child: GestureDetector(
+                  onLongPress: onHeartLongPress,
+                  child: Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color:
+                          isLiked ? palette.sentBubble : palette.bgBottom,
+                      border: Border.all(
+                        color: palette.outline.withValues(alpha: 0.25),
+                      ),
+                    ),
+                    child: Material(
+                      color: Colors.transparent,
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: onHeartTap,
+                        child: Center(
+                          child: myReaction != null &&
+                                  myReaction != MomentReactions.heart
+                              ? Text(
+                                  badgeGlyph,
+                                  style: const TextStyle(fontSize: 18),
+                                )
+                              : Icon(
+                                  LucideIcons.heart,
+                                  size: 20,
+                                  color: isLiked
+                                      ? palette.onSentBubble
+                                      : palette.romanticAccent,
+                                ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
@@ -949,15 +933,73 @@ class _WidgetHeroCard extends StatelessWidget {
   }
 }
 
+class _ReactionOptionButton extends StatelessWidget {
+  const _ReactionOptionButton({
+    required this.glyph,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String glyph;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.jaan;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          decoration: BoxDecoration(
+            color: selected
+                ? palette.romanticAccent.withValues(alpha: 0.14)
+                : palette.bgBottom,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: selected
+                  ? palette.romanticAccent
+                  : palette.outline.withValues(alpha: 0.25),
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(glyph, style: const TextStyle(fontSize: 24)),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: palette.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SentToPartnerBar extends StatelessWidget {
   const _SentToPartnerBar({
     required this.moment,
     required this.partnerName,
+    required this.sendStateLabel,
     required this.onTap,
   });
 
   final MomentModel moment;
   final String partnerName;
+  final String sendStateLabel;
   final VoidCallback onTap;
 
   @override
@@ -970,17 +1012,17 @@ class _SentToPartnerBar extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(16),
           child: GlassPanel(
-            borderRadius: 18,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            borderRadius: 16,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             child: Row(
               children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                   child: SizedBox(
-                    width: 48,
-                    height: 48,
+                    width: 44,
+                    height: 44,
                     child: MomentPhotoView(
                       imageUrl: moment.imageUrl,
                       errorIconSize: 18,
@@ -993,19 +1035,19 @@ class _SentToPartnerBar extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'On $partnerName\'s widget from you',
+                        'Sent to $partnerName\'s widget',
                         style: Theme.of(context).textTheme.titleMedium?.copyWith(
                               fontSize: 14,
                             ),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        moment.caption.isNotEmpty
-                            ? '${moment.caption} · ${formatTimeAgo(moment.createdAt)}'
-                            : formatTimeAgo(moment.createdAt),
+                        '$sendStateLabel · ${formatTimeAgo(moment.createdAt)}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelSmall,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: palette.pineAccent,
+                            ),
                       ),
                     ],
                   ),
@@ -1024,108 +1066,74 @@ class _SentToPartnerBar extends StatelessWidget {
   }
 }
 
-class _KeepsakeFrameTile extends StatelessWidget {
-  const _KeepsakeFrameTile({
-    required this.moment,
-    required this.isMine,
-    required this.isLiked,
-    required this.onTap,
-    required this.onDoubleTap,
+/// 5-slot "THIS WEEK" visual memory strip matching Noor UI V2.
+class _ThisWeekStrip extends StatelessWidget {
+  const _ThisWeekStrip({
+    required this.items,
+    required this.onTapItem,
+    required this.onTapEmpty,
   });
 
-  final MomentModel moment;
-  final bool isMine;
-  final bool isLiked;
-  final VoidCallback onTap;
-  final VoidCallback onDoubleTap;
+  final List<MomentModel> items;
+  final ValueChanged<MomentModel> onTapItem;
+  final VoidCallback onTapEmpty;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.jaan;
-    return GestureDetector(
-      onTap: onTap,
-      onDoubleTap: onDoubleTap,
-      child: GlassPanel(
-        borderRadius: 18,
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: MomentPhotoView(imageUrl: moment.imageUrl),
-                  ),
-                  Positioned(
-                    top: 6,
-                    left: 6,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: palette.pillBackground,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            moment.type == MomentType.drawing
-                                ? LucideIcons.penTool
-                                : LucideIcons.camera,
-                            size: 10,
-                            color: Colors.white,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            isMine ? 'You' : moment.senderName,
-                            style: const TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.white,
+    const slotCount = 5;
+
+    return Row(
+      children: [
+        for (var i = 0; i < slotCount; i++) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: i < items.length
+                  ? Semantics(
+                      button: true,
+                      label:
+                          'Saved frame ${i + 1} from ${items[i].senderName}',
+                      child: GestureDetector(
+                        onTap: () => onTapItem(items[i]),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: palette.outline.withValues(alpha: 0.25),
+                            ),
+                            boxShadow: BubbleStyleTokens.softShadow(
+                              palette.shadowColor,
                             ),
                           ),
-                        ],
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(13),
+                            child: MomentPhotoView(
+                              imageUrl: items[i].imageUrl,
+                              errorIconSize: 18,
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  : GestureDetector(
+                      onTap: onTapEmpty,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: palette.glassTint
+                              .withValues(alpha: palette.isDark ? 0.55 : 0.65),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: palette.outline.withValues(alpha: 0.16),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
             ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    moment.caption.isNotEmpty
-                        ? moment.caption
-                        : formatDayDivider(moment.createdAt),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: palette.textPrimary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                ),
-                if (isLiked) ...[
-                  const SizedBox(width: 4),
-                  Icon(
-                    LucideIcons.heart,
-                    size: 13,
-                    color: palette.romanticAccent,
-                  ),
-                ],
-              ],
-            ),
-          ],
-        ),
-      ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -1149,7 +1157,7 @@ class _WidgetActionDock extends StatelessWidget {
           Expanded(
             flex: 6,
             child: GoldButton(
-              label: 'Send Photo',
+              label: 'Send photo',
               icon: LucideIcons.camera,
               height: 50,
               onPressed: onSendPhoto,
@@ -1189,11 +1197,11 @@ class _UploadProgressBanner extends StatelessWidget {
     final statusLabel = switch (upload.status) {
       UploadStatus.compressing => 'Preparing frame...',
       UploadStatus.uploading =>
-        'Updating partner widget (${(upload.progress * 100).round()}%)',
+        'Sending to widget (${(upload.progress * 100).round()}%)',
       UploadStatus.retrying =>
         'Retrying upload (attempt ${upload.attempts})...',
       UploadStatus.failed => upload.errorMessage ?? 'Upload paused',
-      UploadStatus.succeeded => 'Updated',
+      UploadStatus.succeeded => 'Seen on widget',
     };
 
     return GlassPanel(

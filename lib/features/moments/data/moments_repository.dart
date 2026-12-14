@@ -65,6 +65,7 @@ abstract class MomentsBackend {
     required String momentId,
     required String userUid,
     required bool currentlyLiked,
+    String reactionKey = MomentReactions.heart,
   });
 
   Future<void> deleteMoment({
@@ -191,13 +192,17 @@ class MomentsRepository {
   Future<void> toggleReaction({
     required MomentModel moment,
     required String userUid,
+    String reactionKey = MomentReactions.heart,
   }) async {
+    final currentKey = moment.reactionFor(userUid);
+    final removingSame = currentKey == reactionKey;
     try {
       await _backend.toggleReaction(
         pairId: moment.pairId,
         momentId: moment.id,
         userUid: userUid,
-        currentlyLiked: moment.isLikedBy(userUid),
+        currentlyLiked: removingSame,
+        reactionKey: reactionKey,
       );
     } catch (e) {
       throw AppFailure.from(e);
@@ -282,6 +287,7 @@ class FirestoreMomentsBackend implements MomentsBackend {
     required String momentId,
     required String userUid,
     required bool currentlyLiked,
+    String reactionKey = MomentReactions.heart,
   }) async {
     final ref = _firestore
         .collection('pairs')
@@ -293,6 +299,8 @@ class FirestoreMomentsBackend implements MomentsBackend {
       'likedBy': currentlyLiked
           ? FieldValue.arrayRemove([userUid])
           : FieldValue.arrayUnion([userUid]),
+      'reactions.$userUid':
+          currentlyLiked ? FieldValue.delete() : reactionKey,
     });
   }
 
@@ -499,6 +507,7 @@ class InMemoryMomentsBackend implements MomentsBackend {
     required String momentId,
     required String userUid,
     required bool currentlyLiked,
+    String reactionKey = MomentReactions.heart,
   }) async {
     final list = _momentsByPair[pairId];
     if (list == null) return;
@@ -506,12 +515,18 @@ class InMemoryMomentsBackend implements MomentsBackend {
     if (idx == -1) return;
     final existing = list[idx];
     final nextLikes = List<String>.from(existing.likedBy);
+    final nextReactions = Map<String, String>.from(existing.reactions);
     if (currentlyLiked) {
       nextLikes.remove(userUid);
-    } else if (!nextLikes.contains(userUid)) {
-      nextLikes.add(userUid);
+      nextReactions.remove(userUid);
+    } else {
+      if (!nextLikes.contains(userUid)) nextLikes.add(userUid);
+      nextReactions[userUid] = reactionKey;
     }
-    list[idx] = existing.copyWith(likedBy: nextLikes);
+    list[idx] = existing.copyWith(
+      likedBy: nextLikes,
+      reactions: nextReactions,
+    );
     _changes.add(null);
   }
 

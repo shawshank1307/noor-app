@@ -100,11 +100,19 @@ Future<void> _handleIncomingMomentPush(
   }
 
   if (showLocalNotification && Platform.isAndroid) {
+    var quietAlerts = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      quietAlerts = prefs.getBool('noor_quiet_alerts') ?? true;
+    } catch (_) {}
+
     await _displayLocalAlert(
-      title: momentType == 'text'
-          ? senderName
-          : '$senderName sent you a moment',
-      body: caption.isNotEmpty ? caption : 'Open Noor or check your widget.',
+      title: '$senderName updated your widget',
+      body: quietAlerts
+          ? 'Open Noor or glance at your Home Screen.'
+          : (caption.isNotEmpty
+              ? caption
+              : 'Open Noor or check your widget.'),
     );
   }
 }

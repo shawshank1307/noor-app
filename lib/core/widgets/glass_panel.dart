@@ -1,14 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:noor/core/theme/theme_tokens.dart';
 
-/// Tactile archival stationery card with cotton-paper fill, crisp hairline
-/// mineral-ink border, and grounded directional shadow.
+/// Tactile archival stationery card with paper fill, crisp hairline border,
+/// and grounded directional shadow (radius scale: 14 / 22 / 28 / full).
 class GlassPanel extends StatelessWidget {
   const GlassPanel({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(18),
-    this.borderRadius = 20,
+    this.borderRadius = 22,
     this.blurSigma = 0,
     this.borderColor,
     this.backgroundColor,
@@ -45,7 +45,7 @@ class GlassPanel extends StatelessWidget {
             [
               BoxShadow(
                 color: palette.shadowColor
-                    .withValues(alpha: palette.isDark ? 0.34 : 0.06),
+                    .withValues(alpha: palette.isDark ? 0.36 : 0.05),
                 blurRadius: 16,
                 offset: const Offset(0, 5),
                 spreadRadius: -2,
@@ -57,7 +57,8 @@ class GlassPanel extends StatelessWidget {
   }
 }
 
-/// Editorial keepsake scaffold backdrop with warm Sanzo Wada linen tone.
+/// Calm cream/espresso stationery canvas with subtle top-to-bottom linear gradient
+/// and zero muddy radial blur smudges.
 class JaanScaffoldBackground extends StatelessWidget {
   const JaanScaffoldBackground({
     super.key,
@@ -76,26 +77,6 @@ class JaanScaffoldBackground extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Positioned(
-            top: -120,
-            right: -80,
-            width: 300,
-            height: 300,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      palette.accentStart
-                          .withValues(alpha: palette.isDark ? 0.08 : 0.22),
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
           if (overlay != null)
             Positioned.fill(child: IgnorePointer(child: overlay!)),
           child,

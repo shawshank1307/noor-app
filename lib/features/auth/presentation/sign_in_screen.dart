@@ -12,8 +12,8 @@ import 'package:noor/core/widgets/gold_button.dart';
 import 'package:noor/core/widgets/jaan_logo.dart';
 import 'package:noor/features/auth/data/auth_repository.dart';
 
-/// 1-step passwordless welcome screen asking only for the partner's nickname
-/// before moving straight into 2-person QR / code pairing.
+/// 1-step passwordless welcome screen asking only for the partner's keepsake name
+/// before moving straight into 2-person QR / key pairing.
 class SignInScreen extends ConsumerStatefulWidget {
   const SignInScreen({super.key});
 
@@ -42,7 +42,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   Future<void> _continueWithName() async {
     final name = _trimmedName;
     if (name.isEmpty) {
-      setState(() => _error = 'Tell us what they should call you.');
+      HapticFeedback.selectionClick();
+      setState(() => _error = 'Tell them what to call you.');
       return;
     }
 
@@ -64,7 +65,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
     try {
       await ref.read(authRepositoryProvider).continueWithName(name);
-      await HapticFeedback.lightImpact();
+      HapticFeedback.lightImpact();
     } catch (e) {
       if (mounted) {
         setState(() => _error = AppFailure.from(e).message);
@@ -78,26 +79,25 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   Widget build(BuildContext context) {
     final palette = context.jaan;
     final firebaseReady = ref.watch(firebaseReadyProvider);
-    final canSubmit = _trimmedName.isNotEmpty && !_loading;
 
     return Scaffold(
       body: JaanScaffoldBackground(
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const Center(child: JaanLogoMark(size: 56)),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
                     Text(
                       'Noor',
                       textAlign: TextAlign.center,
                       style: JaanTheme.serifItalic(
-                        fontSize: 34,
+                        fontSize: 36,
                         color: palette.textPrimary,
                       ),
                     ),
@@ -111,13 +111,13 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                         color: palette.romanticAccent,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 6),
                     Text(
-                      'Live photos and sketches pinned to each other\'s Home Screen.',
+                      "Live photos and sketches, pinned to each other's Home Screen.",
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 22),
                     GlassPanel(
                       borderRadius: 22,
                       padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
@@ -160,7 +160,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                                           .titleMedium,
                                     ),
                                     Text(
-                                      'Shown to your partner across notes & widgets',
+                                      'Only your partner sees this.',
                                       style: Theme.of(context)
                                           .textTheme
                                           .labelSmall,
@@ -180,11 +180,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                             onChanged: (_) => setState(() {
                               if (_error != null) _error = null;
                             }),
-                            onSubmitted: (_) {
-                              if (_trimmedName.isNotEmpty) {
-                                _continueWithName();
-                              }
-                            },
+                            onSubmitted: (_) => _continueWithName(),
                             decoration: const InputDecoration(
                               hintText: 'What should they call you?',
                               counterText: '',
@@ -192,11 +188,11 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                             ),
                           ),
                           if (_error != null) ...[
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 10),
                             Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 12,
-                                vertical: 10,
+                                vertical: 9,
                               ),
                               decoration: BoxDecoration(
                                 color: palette.romanticAccent
@@ -204,7 +200,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
                                   color: palette.romanticAccent
-                                      .withValues(alpha: 0.35),
+                                      .withValues(alpha: 0.40),
                                 ),
                               ),
                               child: Row(
@@ -229,49 +225,54 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                             ),
                           ],
                           const SizedBox(height: 16),
+                          // Always rendered as a high-contrast primary pill (inline validation on empty)
                           GoldButton(
                             label: 'Step inside',
                             icon: LucideIcons.arrowRight,
                             isLoading: _loading,
-                            onPressed: canSubmit ? _continueWithName : null,
+                            onPressed: _loading ? null : _continueWithName,
                           ),
                         ],
                       ),
                     ),
                     if (!firebaseReady) ...[
-                      const SizedBox(height: 16),
-                      GlassPanel(
-                        borderRadius: 18,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 14,
-                        ),
-                        borderColor: palette.accentEnd.withValues(alpha: 0.55),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              "Live sync isn't linked yet—take a quiet look around.",
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.bodyMedium,
+                      const SizedBox(height: 14),
+                      Center(
+                        child: TextButton(
+                          onPressed: () =>
+                              ref.read(previewModeProvider.notifier).enter(),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                            foregroundColor: palette.romanticAccent,
+                          ),
+                          child: const Text(
+                            'Just looking? Peek inside',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
                             ),
-                            const SizedBox(height: 10),
-                            GlassOutlineButton(
-                              label: 'Peek inside first',
-                              icon: LucideIcons.sparkles,
-                              height: 48,
-                              onPressed: () =>
-                                  ref.read(previewModeProvider.notifier).enter(),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ],
-                    const SizedBox(height: 22),
-                    Text(
-                      'Strictly two people. Never anyone else.',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.labelSmall,
+                    const SizedBox(height: 14),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          LucideIcons.lock,
+                          size: 13,
+                          color: palette.textSecondary,
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            'Strictly two people. Never anyone else.',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

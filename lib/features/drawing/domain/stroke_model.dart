@@ -20,7 +20,10 @@ enum BrushSize {
   double get normalizedWidth => exportWidthPx / 1080.0;
 }
 
-/// Immutable freehand stroke in normalized [0..1] canvas coordinates.
+/// Optional vector stamp types placed with a single tap on the drawing pad.
+enum StampKind { none, heart, sparkle }
+
+/// Immutable freehand stroke or single-tap stamp in normalized [0..1] canvas coordinates.
 @immutable
 class DrawingStroke {
   const DrawingStroke({
@@ -28,12 +31,14 @@ class DrawingStroke {
     required this.color,
     required this.normalizedWidth,
     this.isEraser = false,
+    this.stampKind = StampKind.none,
   });
 
   final List<Offset> points;
   final Color color;
   final double normalizedWidth;
   final bool isEraser;
+  final StampKind stampKind;
 
   DrawingStroke copyWithPoint(Offset nextPoint) {
     return DrawingStroke(
@@ -41,6 +46,7 @@ class DrawingStroke {
       color: color,
       normalizedWidth: normalizedWidth,
       isEraser: isEraser,
+      stampKind: stampKind,
     );
   }
 }

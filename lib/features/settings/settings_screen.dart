@@ -12,6 +12,7 @@ import 'package:noor/core/widgets/glass_panel.dart';
 import 'package:noor/core/widgets/gold_button.dart';
 import 'package:noor/core/widgets/soft_bubble.dart';
 import 'package:noor/features/auth/data/auth_repository.dart';
+import 'package:noor/features/moments/presentation/moment_photo_view.dart';
 import 'package:noor/features/notifications/notification_service.dart';
 import 'package:noor/features/pairing/data/pairing_repository.dart';
 import 'package:noor/features/settings/settings_controller.dart';
@@ -62,9 +63,35 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         SnackBar(
           content: Text(
             granted
-                ? 'Quiet alerts turned on for notes & widgets.'
+                ? 'Quiet alerts turned on for partner frames.'
                 : 'Allow notifications in system settings to receive alerts.',
           ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _pickMeetupDate(DateTime? current) async {
+    final now = DateTime.now();
+    final initial = current ?? now.add(const Duration(days: 14));
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial.isBefore(now) ? now : initial,
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: DateTime(now.year + 5),
+    );
+    if (picked != null) {
+      await ref.read(settingsControllerProvider.notifier).setMeetupDate(picked);
+    }
+  }
+
+  Future<void> _copyRecoveryKey(String key) async {
+    await Clipboard.setData(ClipboardData(text: key));
+    HapticFeedback.selectionClick();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Recovery key copied. Keep it somewhere safe.'),
         ),
       );
     }
@@ -77,7 +104,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: context.jaan.bgTop,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(22),
         ),
         title: Text(
           'Your keepsake name',
@@ -90,7 +117,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           controller: controller,
           textCapitalization: TextCapitalization.words,
           maxLength: NoorConstants.maxDisplayNameLength,
-          decoration: const InputDecoration(hintText: 'What should they call you?'),
+          decoration:
+              const InputDecoration(hintText: 'What should they call you?'),
         ),
         actions: [
           TextButton(
@@ -99,8 +127,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-            style:
-                TextButton.styleFrom(foregroundColor: context.jaan.romanticAccent),
+            style: TextButton.styleFrom(
+              foregroundColor: context.jaan.romanticAccent,
+            ),
             child: const Text('Save'),
           ),
         ],
@@ -131,7 +160,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: context.jaan.bgTop,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(22),
         ),
         title: Text(
           'Disconnect both phones?',
@@ -211,10 +240,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         (isReady ? (ref.watch(authStateProvider).value?.uid ?? '') : '');
     final partner = pair?.partnerFor(myUid);
     final daysCount = pair?.daysTogether() ?? 1;
+    final meetupDays = settings.daysUntilMeetup();
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
 
     return Scaffold(
       body: JaanScaffoldBackground(
-        overlay: SnowOverlay(enabled: settings.snowEnabled),
+        overlay: SnowOverlay(enabled: settings.snowEnabled && !reducedMotion),
         child: SafeArea(
           child: Center(
             child: ConstrainedBox(
@@ -233,7 +264,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                         Expanded(
                           child: Text(
-                            'Your Space',
+                            'Your space',
                             textAlign: TextAlign.center,
                             style: JaanTheme.serifItalic(
                               fontSize: 26,
@@ -247,223 +278,393 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   Expanded(
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _WidgetPreviewCard(
+                          _DualWidgetPreviewCard(
                             partnerName: partner?.displayName ?? 'Her',
                             palette: palette,
                           ),
-                    const SizedBox(height: 20),
-                    Text(
-                      'Paper & Pigment',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Sanzo Wada palettes & evening candlelight synced across your room and Home Screen widgets.',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: 12),
-                    for (final themeId in JaanThemeId.values) ...[
-                      _ThemeOptionCard(
-                        themeId: themeId,
-                        selected: settings.themeId == themeId,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          ref
-                              .read(settingsControllerProvider.notifier)
-                              .setTheme(themeId);
-                        },
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-                    const SizedBox(height: 8),
-                    GlassPanel(
-                      borderRadius: 22,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 8,
-                      ),
-                      child: Material(
-                        color: Colors.transparent,
-                        child: SwitchListTile.adaptive(
-                          contentPadding: EdgeInsets.zero,
-                          value: settings.snowEnabled,
-                          activeThumbColor: palette.romanticAccent,
-                          activeTrackColor:
-                              palette.romanticAccent.withValues(alpha: 0.35),
-                          secondary: Icon(
-                            LucideIcons.snowflake,
-                            size: 22,
-                            color: palette.romanticAccent,
+                          const SizedBox(height: 20),
+                          Text(
+                            'PAPER & PIGMENT',
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(
+                                  letterSpacing: 1.2,
+                                  fontWeight: FontWeight.w700,
+                                ),
                           ),
-                          title: Text(
-                            'Soft winter snow',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          subtitle: Text(
-                            settings.themeId.supportsSnow
-                                ? 'Gentle drifting motes (respects Reduced Motion)'
-                                : 'Available on Pompeian, Diamine & Candlelight themes',
-                            style: Theme.of(context).textTheme.bodyMedium,
-                          ),
-                          onChanged: settings.themeId.supportsSnow
-                              ? (val) => ref
-                                  .read(settingsControllerProvider.notifier)
-                                  .setSnowEnabled(val)
-                              : null,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    GlassPanel(
-                      borderRadius: 22,
-                      padding: const EdgeInsets.all(18),
-                      child: Row(
-                        children: [
-                          Icon(
-                            _notificationsGranted
-                                ? LucideIcons.bellRing
-                                : LucideIcons.bellOff,
-                            size: 22,
-                            color: palette.romanticAccent,
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Quiet alerts',
+                          const SizedBox(height: 10),
+                          for (final themeId in JaanThemeId.values) ...[
+                            _ThemeOptionCard(
+                              themeId: themeId,
+                              selected: settings.themeId == themeId,
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                ref
+                                    .read(settingsControllerProvider.notifier)
+                                    .setTheme(themeId);
+                              },
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                          const SizedBox(height: 8),
+                          GlassPanel(
+                            borderRadius: 22,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 8,
+                            ),
+                            child: Material(
+                              color: Colors.transparent,
+                              child: SwitchListTile.adaptive(
+                                contentPadding: EdgeInsets.zero,
+                                value: settings.snowEnabled,
+                                activeThumbColor: palette.romanticAccent,
+                                activeTrackColor: palette.romanticAccent
+                                    .withValues(alpha: 0.35),
+                                secondary: Icon(
+                                  LucideIcons.snowflake,
+                                  size: 21,
+                                  color: palette.romanticAccent,
+                                ),
+                                title: Text(
+                                  'Falling snow & haptics',
                                   style:
                                       Theme.of(context).textTheme.titleMedium,
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  inPreview || !isReady
-                                      ? 'Local mode — connect Firebase in SETUP.md for live push'
-                                      : (_checkingNotifications
-                                          ? 'Checking permission...'
-                                          : (_notificationsGranted
-                                              ? 'Active — instant notes & live widget refresh'
-                                              : 'Paused — turn on for instant partner notes')),
+                                subtitle: Text(
+                                  settings.themeId.supportsSnow
+                                      ? 'Subtle drifting motes (respects Reduce Motion)'
+                                      : 'Available on Cranberry, Evergreen & Candlelight',
                                   style: Theme.of(context).textTheme.bodyMedium,
                                 ),
-                              ],
+                                onChanged: settings.themeId.supportsSnow
+                                    ? (val) => ref
+                                        .read(
+                                            settingsControllerProvider.notifier)
+                                        .setSnowEnabled(val)
+                                    : null,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          GlassPanel(
+                            borderRadius: 22,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 8,
+                            ),
+                            child: Material(
+                              color: Colors.transparent,
+                              child: SwitchListTile.adaptive(
+                                contentPadding: EdgeInsets.zero,
+                                value: settings.quietAlerts,
+                                activeThumbColor: palette.romanticAccent,
+                                activeTrackColor: palette.romanticAccent
+                                    .withValues(alpha: 0.35),
+                                secondary: Icon(
+                                  _notificationsGranted
+                                      ? LucideIcons.bellRing
+                                      : LucideIcons.bellOff,
+                                  size: 21,
+                                  color: palette.romanticAccent,
+                                ),
+                                title: Text(
+                                  'Quiet alerts (no preview text)',
+                                  style:
+                                      Theme.of(context).textTheme.titleMedium,
+                                ),
+                                subtitle: Text(
+                                  (!inPreview &&
+                                          isReady &&
+                                          !_notificationsGranted &&
+                                          !_checkingNotifications)
+                                      ? 'Tap Enable below to link notifications'
+                                      : 'Gentle widget refresh without lockscreen spoilers',
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
+                                onChanged: (val) => ref
+                                    .read(settingsControllerProvider.notifier)
+                                    .setQuietAlerts(val),
+                              ),
                             ),
                           ),
                           if (!inPreview &&
                               isReady &&
                               !_notificationsGranted &&
-                              !_checkingNotifications)
-                            TextButton(
+                              !_checkingNotifications) ...[
+                            const SizedBox(height: 8),
+                            GlassOutlineButton(
+                              label: 'Enable notifications',
+                              icon: LucideIcons.bell,
+                              height: 48,
                               onPressed: _busy ? null : _enableNotifications,
-                              style: TextButton.styleFrom(
-                                minimumSize: const Size(48, 48),
-                                foregroundColor: palette.romanticAccent,
-                              ),
-                              child: const Text('Turn on'),
                             ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    GlassPanel(
-                      borderRadius: 22,
-                      padding: const EdgeInsets.all(18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                LucideIcons.heartHandshake,
-                                size: 20,
-                                color: palette.romanticAccent,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      profile?.displayName ?? 'You',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium,
-                                    ),
-                                    if (partner != null)
+                          ],
+                          const SizedBox(height: 10),
+                          // Meetup countdown ("Days until we meet")
+                          GlassPanel(
+                            borderRadius: 22,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 14,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  LucideIcons.calendarHeart,
+                                  size: 21,
+                                  color: palette.romanticAccent,
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
                                       Text(
-                                        'Paired with ${partner.displayName} · Day $daysCount',
+                                        'Days until we meet',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleMedium,
+                                      ),
+                                      Text(
+                                        meetupDays == null
+                                            ? 'Pin a date to count down in your header'
+                                            : '$meetupDays days remaining',
                                         style: Theme.of(context)
                                             .textTheme
                                             .bodyMedium,
                                       ),
-                                  ],
-                                ),
-                              ),
-                              if (!inPreview && myUid.isNotEmpty)
-                                TextButton(
-                                  onPressed: () => _editName(
-                                    myUid,
-                                    profile?.displayName ?? '',
+                                    ],
                                   ),
+                                ),
+                                if (meetupDays != null)
+                                  IconButton(
+                                    tooltip: 'Clear meetup date',
+                                    onPressed: () => ref
+                                        .read(
+                                            settingsControllerProvider.notifier)
+                                        .setMeetupDate(null),
+                                    icon: Icon(
+                                      LucideIcons.x,
+                                      size: 16,
+                                      color: palette.textSecondary,
+                                    ),
+                                  ),
+                                TextButton(
+                                  onPressed: () =>
+                                      _pickMeetupDate(settings.meetupDate),
                                   style: TextButton.styleFrom(
                                     minimumSize: const Size(48, 48),
                                     foregroundColor: palette.romanticAccent,
                                   ),
-                                  child: const Text('Edit'),
+                                  child: Text(
+                                      meetupDays == null ? 'Set' : 'Change'),
                                 ),
-                            ],
+                              ],
+                            ),
                           ),
-                          if (inPreview) ...[
-                            const SizedBox(height: 12),
-                            GlassOutlineButton(
-                              label: 'Exit Preview',
-                              icon: LucideIcons.logOut,
-                              onPressed: () {
-                                ref.read(previewModeProvider.notifier).exit();
-                                Navigator.of(context).pop();
-                              },
+                          const SizedBox(height: 10),
+                          // One-time Recovery key card (passwordless lost-phone backup)
+                          GlassPanel(
+                            borderRadius: 22,
+                            padding: const EdgeInsets.all(18),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(
+                                      LucideIcons.keyRound,
+                                      size: 20,
+                                      color: palette.romanticAccent,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'Recovery key',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleMedium,
+                                          ),
+                                          Text(
+                                            'One-time backup phrase if you switch phones',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodyMedium,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                if (settings.recoveryKey != null) ...[
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 12,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: palette.bgBottom,
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: palette.outline
+                                            .withValues(alpha: 0.28),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            settings.recoveryKey!,
+                                            style: JaanTheme.serifItalic(
+                                              fontSize: 18,
+                                              color: palette.textPrimary,
+                                              letterSpacing: 1.0,
+                                            ),
+                                          ),
+                                        ),
+                                        IconButton(
+                                          tooltip: 'Copy recovery key',
+                                          onPressed: () => _copyRecoveryKey(
+                                            settings.recoveryKey!,
+                                          ),
+                                          icon: Icon(
+                                            LucideIcons.copy,
+                                            size: 18,
+                                            color: palette.romanticAccent,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ] else
+                                  GlassOutlineButton(
+                                    label: 'Generate backup phrase',
+                                    icon: LucideIcons.shieldCheck,
+                                    height: 48,
+                                    onPressed: () async {
+                                      final key = await ref
+                                          .read(settingsControllerProvider
+                                              .notifier)
+                                          .generateRecoveryKey();
+                                      if (mounted) await _copyRecoveryKey(key);
+                                    },
+                                  ),
+                              ],
                             ),
-                          ] else ...[
-                            if (pair != null) ...[
-                              const SizedBox(height: 12),
-                              GlassOutlineButton(
-                                label: 'Step apart',
-                                icon: LucideIcons.unlink,
-                                onPressed:
-                                    _busy ? null : () => _confirmUnpair(pair.id),
-                              ),
-                            ],
-                            const SizedBox(height: 10),
-                            GlassOutlineButton(
-                              label: 'Sign out',
-                              icon: LucideIcons.logOut,
-                              onPressed: _busy ? null : _signOut,
+                          ),
+                          const SizedBox(height: 10),
+                          GlassPanel(
+                            borderRadius: 22,
+                            padding: const EdgeInsets.all(18),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(
+                                      LucideIcons.heartHandshake,
+                                      size: 20,
+                                      color: palette.romanticAccent,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            profile?.displayName ?? 'You',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleMedium,
+                                          ),
+                                          if (partner != null)
+                                            Text(
+                                              'Paired with ${partner.displayName} · Day $daysCount',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodyMedium,
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (!inPreview && myUid.isNotEmpty)
+                                      TextButton(
+                                        onPressed: () => _editName(
+                                          myUid,
+                                          profile?.displayName ?? '',
+                                        ),
+                                        style: TextButton.styleFrom(
+                                          minimumSize: const Size(48, 48),
+                                          foregroundColor:
+                                              palette.romanticAccent,
+                                        ),
+                                        child: const Text('Edit'),
+                                      ),
+                                  ],
+                                ),
+                                if (inPreview) ...[
+                                  const SizedBox(height: 12),
+                                  GlassOutlineButton(
+                                    label: 'Exit preview',
+                                    icon: LucideIcons.logOut,
+                                    onPressed: () {
+                                      ref
+                                          .read(previewModeProvider.notifier)
+                                          .exit();
+                                      Navigator.of(context).pop();
+                                    },
+                                  ),
+                                ] else ...[
+                                  if (pair != null) ...[
+                                    const SizedBox(height: 12),
+                                    GlassOutlineButton(
+                                      label: 'Step apart',
+                                      icon: LucideIcons.unlink,
+                                      onPressed: _busy
+                                          ? null
+                                          : () => _confirmUnpair(pair.id),
+                                    ),
+                                  ],
+                                  const SizedBox(height: 10),
+                                  GlassOutlineButton(
+                                    label: 'Sign out',
+                                    icon: LucideIcons.logOut,
+                                    onPressed: _busy ? null : _signOut,
+                                  ),
+                                ],
+                              ],
                             ),
-                          ],
+                          ),
                         ],
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ),
       ),
-    ),
-    ),
-    ),
     );
   }
 }
 
-class _WidgetPreviewCard extends StatelessWidget {
-  const _WidgetPreviewCard({
+/// Shows side-by-side Small Square + Medium Bubble Home Screen widget preview.
+class _DualWidgetPreviewCard extends StatelessWidget {
+  const _DualWidgetPreviewCard({
     required this.partnerName,
     required this.palette,
   });
@@ -480,7 +681,7 @@ class _WidgetPreviewCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'HOME SCREEN WIDGET PREVIEW',
+            'WIDGET PREVIEW',
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   letterSpacing: 1.2,
                   color: palette.romanticAccent,
@@ -488,34 +689,45 @@ class _WidgetPreviewCard extends StatelessWidget {
                 ),
           ),
           const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              gradient: palette.backgroundGradient,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: palette.outline.withValues(alpha: 0.25),
-              ),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
-                    gradient: palette.ctaGradient,
-                  ),
-                  child: Icon(
-                    LucideIcons.heart,
-                    color: palette.onSentBubble,
-                    size: 22,
+          Row(
+            children: [
+              // Small square frame widget preview
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: palette.canvasBackdrop,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: palette.outline.withValues(alpha: 0.25),
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(17),
+                  child: const MomentPhotoView(
+                    imageUrl: 'sketch:preview_heart',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              // Medium note widget preview
+              Expanded(
+                child: Container(
+                  height: 72,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    gradient: palette.backgroundGradient,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: palette.outline.withValues(alpha: 0.25),
+                    ),
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
                         partnerName,
@@ -526,7 +738,7 @@ class _WidgetPreviewCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Pinned a sketch for your Home Screen',
+                        'Pinned a sketch...',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -536,8 +748,8 @@ class _WidgetPreviewCard extends StatelessWidget {
                     ],
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),
@@ -581,33 +793,45 @@ class _ThemeOptionCard extends StatelessWidget {
                     : activePalette.outline.withValues(alpha: 0.24),
                 width: selected ? 1.8 : 1,
               ),
-              boxShadow: BubbleStyleTokens.softShadow(activePalette.shadowColor),
+              boxShadow:
+                  BubbleStyleTokens.softShadow(activePalette.shadowColor),
             ),
             child: Row(
               children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: preview.backgroundGradient,
-                    border: Border.all(
-                      color: preview.accentEnd,
-                      width: 1.4,
-                    ),
-                  ),
-                  child: Center(
-                    child: Container(
-                      width: 18,
-                      height: 18,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: preview.sentBubble,
+                // Dual-pigment swatch matching UI V2 ("● ●")
+                SizedBox(
+                  width: 36,
+                  height: 28,
+                  child: Stack(
+                    alignment: Alignment.centerLeft,
+                    children: [
+                      Container(
+                        width: 22,
+                        height: 22,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: preview.romanticAccent,
+                        ),
                       ),
-                    ),
+                      Positioned(
+                        left: 14,
+                        child: Container(
+                          width: 20,
+                          height: 20,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: preview.accentEnd,
+                            border: Border.all(
+                              color: activePalette.glassTint,
+                              width: 1.8,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 14),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -615,22 +839,22 @@ class _ThemeOptionCard extends StatelessWidget {
                       Text(
                         themeId.label,
                         style: JaanTheme.serifItalic(
-                          fontSize: 19,
+                          fontSize: 18,
                           color: activePalette.textPrimary,
                         ),
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(height: 1),
                       Text(
                         themeId.subtitle,
-                        style: Theme.of(context).textTheme.bodyMedium,
+                        style: Theme.of(context).textTheme.labelSmall,
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(width: 8),
                 Icon(
-                  selected ? LucideIcons.checkCircle2 : LucideIcons.palette,
-                  size: 20,
+                  selected ? LucideIcons.check : LucideIcons.palette,
+                  size: 18,
                   color: selected
                       ? activePalette.romanticAccent
                       : activePalette.textSecondary,

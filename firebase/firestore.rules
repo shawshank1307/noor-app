@@ -60,6 +60,7 @@ service cloud.firestore {
     //   - caption: string (required, immutable, 1..500 for text, 0..60 for photo/drawing)
     //   - type: string (required, immutable, 'text' | 'photo' | 'drawing')
     //   - likedBy: list<string> (required, [] on create, max 2 UIDs from memberUids)
+    //   - reactions: map<string, string> (optional, keys in memberUids, values 'heart' | 'hug' | 'kiss', max 2 entries)
     //   - themeId: string | null (optional, immutable, <= 32 chars)
     //   - replyToMomentId: string | null (optional, immutable, <= 128 chars)
     //   - replyPreview: string | null (optional, immutable, <= 64 chars)
@@ -318,6 +319,18 @@ service cloud.firestore {
         creatorUid in pairAfter.data.memberUids;
     }
 
+    function isValidReactionValue(val) {
+      return val is string && val in ['heart', 'hug', 'kiss'];
+    }
+
+    function isValidReactionsMap(reactions, memberUids) {
+      return reactions is map &&
+        reactions.size() <= 2 &&
+        reactions.keys().hasOnly(memberUids) &&
+        (!(memberUids[0] in reactions) || isValidReactionValue(reactions[memberUids[0]])) &&
+        (!(memberUids[1] in reactions) || isValidReactionValue(reactions[memberUids[1]]));
+    }
+
     function isValidMoment(data, pairId) {
       return hasRequiredFields([
           'pairId',
@@ -337,6 +350,7 @@ service cloud.firestore {
           'caption',
           'type',
           'likedBy',
+          'reactions',
           'themeId',
           'replyToMomentId',
           'replyPreview',
@@ -366,6 +380,8 @@ service cloud.firestore {
         data.likedBy is list &&
         data.likedBy.size() <= 2 &&
         data.likedBy.hasOnly(pairDoc(pairId).data.memberUids) &&
+        (!('reactions' in data) ||
+          isValidReactionsMap(data.reactions, pairDoc(pairId).data.memberUids)) &&
         isValidOptionalString(data, 'themeId', 32) &&
         isValidOptionalString(data, 'replyToMomentId', 128) &&
         isValidOptionalString(data, 'replyPreview', 64) &&
@@ -386,6 +402,19 @@ service cloud.firestore {
           prevLikes.hasAll(nextLikes) &&
           nextLikes.size() == prevLikes.size() - 1
         );
+    }
+
+    function isValidReactionsMapUpdate(prevData, nextData) {
+      return (!('reactions' in prevData) && !('reactions' in nextData)) ||
+        (!('reactions' in prevData) &&
+          ('reactions' in nextData) &&
+          nextData.reactions.keys().hasOnly([request.auth.uid])) ||
+        (('reactions' in prevData) &&
+          !('reactions' in nextData) &&
+          prevData.reactions.keys().hasOnly([request.auth.uid])) ||
+        (('reactions' in prevData) &&
+          ('reactions' in nextData) &&
+          nextData.reactions.diff(prevData.reactions).affectedKeys().hasOnly([request.auth.uid]));
     }
 
     // ===============================================================
@@ -531,11 +560,13 @@ service cloud.firestore {
         allow create: if isActivePairMember(pairId) &&
           isValidMoment(request.resource.data, pairId) &&
           request.resource.data.senderUid == request.auth.uid &&
-          request.resource.data.likedBy.size() == 0;
+          request.resource.data.likedBy.size() == 0 &&
+          (!('reactions' in request.resource.data) || request.resource.data.reactions.size() == 0);
         allow update: if isActivePairMember(pairId) &&
           isValidMoment(request.resource.data, pairId) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy']) &&
-          isValidReactionUpdate(resource.data.likedBy, request.resource.data.likedBy);
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy', 'reactions']) &&
+          isValidReactionUpdate(resource.data.likedBy, request.resource.data.likedBy) &&
+          isValidReactionsMapUpdate(resource.data, request.resource.data);
         allow delete: if isPairMember(pairId) && resource.data.senderUid == request.auth.uid;
       }
     }

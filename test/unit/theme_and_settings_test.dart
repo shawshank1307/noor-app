@@ -26,11 +26,14 @@ double _contrastRatio(Color a, Color b) {
 }
 
 void main() {
-  group('Sanzo Wada light theme tokens & WCAG AA contrast', () {
-    test('defaults to Pompeian & Ivory Christmas light theme', () {
+  group('Sanzo Wada UI V2 4-palette tokens & WCAG AA contrast', () {
+    test('defaults to Cranberry & Cream theme and exposes 4 curated palettes', () {
       const state = SettingsState();
       expect(state.themeId, JaanThemeId.christmasPremium);
+      expect(state.themeId.label, 'Cranberry & Cream');
+      expect(JaanThemeId.values.length, 4);
       expect(state.snowEnabled, isTrue);
+      expect(state.quietAlerts, isTrue);
     });
 
     test('all Wada themes satisfy WCAG AA (>= 4.5:1) contrast on text & bubbles',
@@ -115,6 +118,29 @@ void main() {
         JaanThemeId.rose,
       );
       expect(nextContainer.read(settingsControllerProvider).snowEnabled, isFalse);
+    });
+
+    test('persists quietAlerts, meetupDate countdown, and recoveryKey',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+
+      final container = ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      );
+      addTearDown(container.dispose);
+
+      final ctrl = container.read(settingsControllerProvider.notifier);
+      await ctrl.setQuietAlerts(false);
+      final target = DateTime(2026, 12, 24);
+      await ctrl.setMeetupDate(target);
+      final key = await ctrl.generateRecoveryKey();
+
+      final state = container.read(settingsControllerProvider);
+      expect(state.quietAlerts, isFalse);
+      expect(state.daysUntilMeetup(DateTime(2026, 12, 14)), 10);
+      expect(key.startsWith('NOOR-'), isTrue);
+      expect(state.recoveryKey, key);
     });
   });
 }

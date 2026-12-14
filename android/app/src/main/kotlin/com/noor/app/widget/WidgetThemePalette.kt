@@ -22,17 +22,17 @@ object WidgetThemePalette {
         return when (themeId) {
             "wada_diamine_naples" -> WidgetThemeColors(
                 id = "wada_diamine_naples",
-                bgTopArgb = 0xFFF6F8F3.toInt(),
-                bgBottomArgb = 0xFFEAEEE6.toInt(),
-                bgTop = Color(0xFFF6F8F3),
-                bgBottom = Color(0xFFEAEEE6),
+                bgTopArgb = 0xFFFBF5EC.toInt(),
+                bgBottomArgb = 0xFFF3EADB.toInt(),
+                bgTop = Color(0xFFFBF5EC),
+                bgBottom = Color(0xFFF3EADB),
                 receivedBubble = Color(0xFFFFFFFF),
-                sentBubble = Color(0xFF1A7444),
-                accentGold = Color(0xFFE2B540),
-                highlightRed = Color(0xFFA72144),
-                textPrimary = Color(0xFF1A2622),
-                textSecondary = Color(0xFF4C5E57),
-                timePillBg = Color(0x9414211C),
+                sentBubble = Color(0xFF1E5B45),
+                accentGold = Color(0xFFC9972B),
+                highlightRed = Color(0xFF1E5B45),
+                textPrimary = Color(0xFF1E2622),
+                textSecondary = Color(0xFF4D5E55),
+                timePillBg = Color(0xBD1E2622),
             )
             "wada_vandyke_turquoise" -> WidgetThemeColors(
                 id = "wada_vandyke_turquoise",
@@ -41,54 +41,40 @@ object WidgetThemePalette {
                 bgTop = Color(0xFFF4FAF7),
                 bgBottom = Color(0xFFE7F2EC),
                 receivedBubble = Color(0xFFFFFFFF),
-                sentBubble = Color(0xFF82241F),
-                accentGold = Color(0xFFF27291),
-                highlightRed = Color(0xFF82241F),
+                sentBubble = Color(0xFF962939),
+                accentGold = Color(0xFFC9972B),
+                highlightRed = Color(0xFF962939),
                 textPrimary = Color(0xFF23181A),
                 textSecondary = Color(0xFF5A4B4E),
-                timePillBg = Color(0x94211819),
-            )
-            "wada_brick_sulpher" -> WidgetThemeColors(
-                id = "wada_brick_sulpher",
-                bgTopArgb = 0xFFFCF9EE.toInt(),
-                bgBottomArgb = 0xFFF4EEDC.toInt(),
-                bgTop = Color(0xFFFCF9EE),
-                bgBottom = Color(0xFFF4EEDC),
-                receivedBubble = Color(0xFFFFFFFF),
-                sentBubble = Color(0xFFA84222),
-                accentGold = Color(0xFFFDC57E),
-                highlightRed = Color(0xFFA84222),
-                textPrimary = Color(0xFF261D17),
-                textSecondary = Color(0xFF62554B),
-                timePillBg = Color(0x94241B14),
+                timePillBg = Color(0xB823181A),
             )
             "wada_candlelight_night" -> WidgetThemeColors(
                 id = "wada_candlelight_night",
-                bgTopArgb = 0xFF191412.toInt(),
-                bgBottomArgb = 0xFF120E0D.toInt(),
-                bgTop = Color(0xFF191412),
-                bgBottom = Color(0xFF120E0D),
-                receivedBubble = Color(0xFF2A221F),
-                sentBubble = Color(0xFF9E3746),
-                accentGold = Color(0xFFD99B52),
-                highlightRed = Color(0xFFD96B78),
-                textPrimary = Color(0xFFF5EDE3),
-                textSecondary = Color(0xFFC2B3A6),
-                timePillBg = Color(0xB80E0A09),
+                bgTopArgb = 0xFF130D0F.toInt(),
+                bgBottomArgb = 0xFF0C0709.toInt(),
+                bgTop = Color(0xFF130D0F),
+                bgBottom = Color(0xFF0C0709),
+                receivedBubble = Color(0xFF241A1D),
+                sentBubble = Color(0xFFC23A55),
+                accentGold = Color(0xFFE4BB62),
+                highlightRed = Color(0xFFC23A55),
+                textPrimary = Color(0xFFF8EDE8),
+                textSecondary = Color(0xFFBBA8A6),
+                timePillBg = Color(0xD6130D0F),
             )
             else -> WidgetThemeColors(
                 id = "wada_pompeian_ivory",
-                bgTopArgb = 0xFFFCF9F2.toInt(),
-                bgBottomArgb = 0xFFF3ECE0.toInt(),
-                bgTop = Color(0xFFFCF9F2),
-                bgBottom = Color(0xFFF3ECE0),
+                bgTopArgb = 0xFFFBF5EC.toInt(),
+                bgBottomArgb = 0xFFF3EADB.toInt(),
+                bgTop = Color(0xFFFBF5EC),
+                bgBottom = Color(0xFFF3EADB),
                 receivedBubble = Color(0xFFFFFFFF),
-                sentBubble = Color(0xFFAB2439),
-                accentGold = Color(0xFFE2B540),
-                highlightRed = Color(0xFFAB2439),
-                textPrimary = Color(0xFF1F1918),
-                textSecondary = Color(0xFF5D534D),
-                timePillBg = Color(0x941B1513),
+                sentBubble = Color(0xFFA3182F),
+                accentGold = Color(0xFFC9972B),
+                highlightRed = Color(0xFFA3182F),
+                textPrimary = Color(0xFF2B1A1F),
+                textSecondary = Color(0xFF6A5558),
+                timePillBg = Color(0xB82B1A1F),
             )
         }
     }
@@ -102,9 +88,6 @@ object WidgetThemePalette {
         val hours = mins / 60L
         if (hours < 24L) return "${hours}h ago"
         val days = hours / 24L
-        if (days == 1L) return "Yesterday"
-        if (days < 7L) return "${days}d ago"
-        val weeks = days / 7L
-        return "${weeks}w ago"
+        return "${days}d ago"
     }
 }

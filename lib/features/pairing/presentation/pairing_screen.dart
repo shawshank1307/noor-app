@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -17,7 +19,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
 /// Two-person pairing screen featuring an editorial QR Keepsake Pass + 6-letter key
-/// and a live QR scanner / key-box entry tab.
+/// with live expiry countdown, and a camera QR scanner / key-box entry tab.
 class PairingScreen extends ConsumerStatefulWidget {
   const PairingScreen({
     super.key,
@@ -32,10 +34,11 @@ class PairingScreen extends ConsumerStatefulWidget {
 
 class _PairingScreenState extends ConsumerState<PairingScreen> {
   final _codeController = TextEditingController();
-  late int _tabIndex; // 0 = My Pass, 1 = Join Partner
+  late int _tabIndex; // 0 = My QR pass, 1 = Join partner
   bool _copied = false;
   bool _celebrating = false;
   int _heartTrigger = 0;
+  Timer? _countdownTimer;
 
   @override
   void initState() {
@@ -46,6 +49,10 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
       _codeController.text = InviteCodeHelper.normalize(prefilled);
     }
 
+    _countdownTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+
     Future.microtask(() {
       if (mounted) {
         ref.read(pairingControllerProvider.notifier).generateCode();
@@ -55,6 +62,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
 
   @override
   void dispose() {
+    _countdownTimer?.cancel();
     _codeController.dispose();
     super.dispose();
   }
@@ -125,13 +133,55 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
     if (mounted) setState(() => _celebrating = false);
   }
 
-  Future<void> _resetIdentity() async {
+  Future<void> _editName(String currentName) async {
     final firebaseReady = ref.read(firebaseReadyProvider);
+    final controller = TextEditingController(text: currentName);
+    final updated = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: context.jaan.bgTop,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+        ),
+        title: Text(
+          'Your keepsake name',
+          style: JaanTheme.serifItalic(
+            fontSize: 22,
+            color: context.jaan.textPrimary,
+          ),
+        ),
+        content: TextField(
+          controller: controller,
+          textCapitalization: TextCapitalization.words,
+          maxLength: NoorConstants.maxDisplayNameLength,
+          decoration: const InputDecoration(hintText: 'What should they call you?'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+            style: TextButton.styleFrom(
+              foregroundColor: context.jaan.romanticAccent,
+            ),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (updated == null || updated.isEmpty || !mounted) return;
+
     if (!firebaseReady) {
-      ref.read(localSessionProvider.notifier).clear();
+      ref.read(localSessionProvider.notifier).updateDisplayName(updated);
       return;
     }
-    await ref.read(authRepositoryProvider).signOut();
+    final uid = ref.read(authRepositoryProvider).currentFirebaseUser?.uid;
+    if (uid != null) {
+      await ref.read(authRepositoryProvider).updateDisplayName(uid, updated);
+    }
   }
 
   @override
@@ -160,6 +210,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        // Single name chip + direct Edit name action (no duplicate controls)
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -180,8 +231,8 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(
-                                    LucideIcons.userCheck,
-                                    size: 14,
+                                    LucideIcons.circleDot,
+                                    size: 13,
                                     color: palette.romanticAccent,
                                   ),
                                   const SizedBox(width: 6),
@@ -195,23 +246,19 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                                 ],
                               ),
                             ),
-                            TextButton.icon(
-                              onPressed: _resetIdentity,
-                              icon: Icon(
-                                LucideIcons.arrowLeft,
-                                size: 15,
-                                color: palette.textSecondary,
+                            TextButton(
+                              onPressed: () => _editName(myName),
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                                foregroundColor: palette.textSecondary,
                               ),
-                              label: Text(
-                                'Change name',
-                                style: Theme.of(context).textTheme.bodyMedium,
-                              ),
+                              child: const Text('Edit name'),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 12),
-                        const Center(child: JaanLogoMark(size: 54)),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 8),
+                        const Center(child: JaanLogoMark(size: 50)),
+                        const SizedBox(height: 10),
                         Text(
                           'Find each other',
                           textAlign: TextAlign.center,
@@ -220,13 +267,13 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                             color: palette.textPrimary,
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 4),
                         Text(
                           'Share your QR pass, or scan theirs.',
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodyMedium,
                         ),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 18),
                         GlassPanel(
                           borderRadius: 999,
                           padding: const EdgeInsets.all(5),
@@ -234,8 +281,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                             children: [
                               Expanded(
                                 child: _ModeTab(
-                                  label: 'My QR Pass',
-                                  icon: LucideIcons.qrCode,
+                                  label: 'My QR pass',
                                   selected: _tabIndex == 0,
                                   onTap: () => setState(() {
                                     _tabIndex = 0;
@@ -247,8 +293,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                               ),
                               Expanded(
                                 child: _ModeTab(
-                                  label: 'Join Partner',
-                                  icon: LucideIcons.scanLine,
+                                  label: 'Join partner',
                                   selected: _tabIndex == 1,
                                   onTap: () => setState(() {
                                     _tabIndex = 1;
@@ -267,7 +312,6 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                           child: _tabIndex == 0
                               ? _MyPassTicket(
                                   key: const ValueKey('my_pass_ticket'),
-                                  myName: myName,
                                   invite: pairingState.activeInvite,
                                   loading: pairingState.isGenerating,
                                   copied: _copied,
@@ -393,13 +437,11 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
 class _ModeTab extends StatelessWidget {
   const _ModeTab({
     required this.label,
-    required this.icon,
     required this.selected,
     required this.onTap,
   });
 
   final String label;
-  final IconData icon;
   final bool selected;
   final VoidCallback onTap;
 
@@ -424,30 +466,17 @@ class _ModeTab extends StatelessWidget {
                 color: selected ? palette.sentBubble : Colors.transparent,
                 borderRadius: BorderRadius.circular(999),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    icon,
-                    size: 16,
+              child: Center(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
                     color:
                         selected ? palette.onSentBubble : palette.textSecondary,
                   ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      label,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: selected
-                            ? palette.onSentBubble
-                            : palette.textSecondary,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -460,7 +489,6 @@ class _ModeTab extends StatelessWidget {
 class _MyPassTicket extends StatelessWidget {
   const _MyPassTicket({
     super.key,
-    required this.myName,
     required this.invite,
     required this.loading,
     required this.copied,
@@ -471,7 +499,6 @@ class _MyPassTicket extends StatelessWidget {
     this.onSimulateJoin,
   });
 
-  final String myName;
   final InviteCode? invite;
   final bool loading;
   final bool copied;
@@ -481,182 +508,238 @@ class _MyPassTicket extends StatelessWidget {
   final VoidCallback onRefresh;
   final VoidCallback? onSimulateJoin;
 
+  String _formatExpiryCountdown(InviteCode? inv) {
+    if (inv == null) return 'Expires in 24:00';
+    final remaining = inv.expiresAt.difference(DateTime.now());
+    if (remaining.isNegative) return 'Expired';
+    final hours = remaining.inHours;
+    final mins = remaining.inMinutes.remainder(60);
+    return 'Expires in ${hours.toString().padLeft(2, '0')}:${mins.toString().padLeft(2, '0')}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.jaan;
     final code = invite?.code ?? '';
     final formattedCode = code.length == 6
-        ? '${code.substring(0, 3)}  ${code.substring(3)}'
+        ? '${code.substring(0, 3).split('').join(' ')} · ${code.substring(3).split('').join(' ')}'
         : code;
 
-    return GlassPanel(
-      borderRadius: 24,
-      padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GlassPanel(
+          borderRadius: 22,
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'NOOR PASS · $myName'.toUpperCase(),
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      letterSpacing: 1.4,
-                      color: palette.romanticAccent,
-                      fontWeight: FontWeight.w700,
-                    ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'NOOR PASS',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          letterSpacing: 1.4,
+                          color: palette.romanticAccent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                  Text(
+                    _formatExpiryCountdown(invite),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                  ),
+                ],
               ),
-              Text(
-                'Valid 24h',
-                style: Theme.of(context).textTheme.labelSmall,
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Center(
-            child: loading && code.isEmpty
-                ? const SizedBox(
-                    height: 204,
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                : code.isEmpty
-                    ? SizedBox(
+              const SizedBox(height: 16),
+              Center(
+                child: loading && code.isEmpty
+                    ? const SizedBox(
                         height: 204,
-                        child: Center(
-                          child: Text(
-                            'Preparing your pass...',
-                            style: Theme.of(context).textTheme.bodyMedium,
-                          ),
-                        ),
+                        child: Center(child: CircularProgressIndicator()),
                       )
-                    : Semantics(
-                        label: 'Noor QR pass for code $code',
-                        image: true,
-                        child: Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            // Always crisp cotton cream behind QR modules for reliable camera reads
-                            color: const Color(0xFFFFFDF9),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: const Color(0xFF1F1918)
-                                  .withValues(alpha: 0.14),
+                    : code.isEmpty
+                        ? SizedBox(
+                            height: 204,
+                            child: Center(
+                              child: Text(
+                                'Preparing your pass...',
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                            ),
+                          )
+                        : Semantics(
+                            label: 'Noor QR pass for code $code',
+                            image: true,
+                            child: Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                // Pure crisp white tile for effortless scanning in all themes
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: palette.outline.withValues(alpha: 0.22),
+                                ),
+                              ),
+                              child: QrImageView(
+                                data: invite!.shareUri,
+                                version: QrVersions.auto,
+                                size: 178,
+                                gapless: true,
+                                backgroundColor: Colors.white,
+                                eyeStyle: const QrEyeStyle(
+                                  eyeShape: QrEyeShape.circle,
+                                  color: Color(0xFF2B1A1F),
+                                ),
+                                dataModuleStyle: const QrDataModuleStyle(
+                                  dataModuleShape: QrDataModuleShape.circle,
+                                  color: Color(0xFF2B1A1F),
+                                ),
+                              ),
                             ),
                           ),
-                          child: QrImageView(
-                            data: invite!.shareUri,
-                            version: QrVersions.auto,
-                            size: 176,
-                            gapless: true,
-                            backgroundColor: const Color(0xFFFFFDF9),
-                            eyeStyle: const QrEyeStyle(
-                              eyeShape: QrEyeShape.circle,
-                              color: Color(0xFF1F1918),
-                            ),
-                            dataModuleStyle: const QrDataModuleStyle(
-                              dataModuleShape: QrDataModuleShape.circle,
-                              color: Color(0xFF1F1918),
-                            ),
-                          ),
-                        ),
-                      ),
-          ),
-          const SizedBox(height: 18),
-          _PerforatedDivider(color: palette.outline.withValues(alpha: 0.35)),
-          const SizedBox(height: 16),
-          Semantics(
-            label: 'Your pairing key is $code',
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
-              decoration: BoxDecoration(
-                color: palette.bgBottom,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: palette.outline.withValues(alpha: 0.30),
-                ),
               ),
-              child: Text(
-                loading
-                    ? '· · ·  · · ·'
-                    : (formattedCode.isEmpty ? '------' : formattedCode),
-                textAlign: TextAlign.center,
-                style: JaanTheme.serifItalic(
-                  fontSize: 30,
-                  letterSpacing: 3.5,
-                  color: palette.textPrimary,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          if (invite != null) ...[
-            GoldButton(
-              label: 'Share QR Pass',
-              icon: LucideIcons.share2,
-              onPressed: () => onShare(invite!),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: GlassOutlineButton(
-                    label: copied ? 'Copied' : 'Copy key',
-                    icon: copied ? LucideIcons.check : LucideIcons.copy,
-                    height: 48,
-                    onPressed: () => onCopy(invite!.code),
+              const SizedBox(height: 16),
+              _PerforatedDivider(
+                  color: palette.outline.withValues(alpha: 0.32)),
+              const SizedBox(height: 16),
+              Semantics(
+                label: 'Your pairing key is $code',
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: palette.bgBottom,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: palette.outline.withValues(alpha: 0.28),
+                    ),
+                  ),
+                  child: Text(
+                    loading
+                        ? '· · ·  · · ·'
+                        : (formattedCode.isEmpty ? '------' : formattedCode),
+                    textAlign: TextAlign.center,
+                    style: JaanTheme.serifItalic(
+                      fontSize: 28,
+                      letterSpacing: 1.5,
+                      color: palette.textPrimary,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                GlassIconButton(
-                  icon: LucideIcons.refreshCw,
-                  tooltip: 'New key',
-                  size: 48,
-                  onPressed: loading ? null : onRefresh,
+              ),
+              const SizedBox(height: 16),
+              if (invite != null) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: GoldButton(
+                        label: 'Share pass',
+                        icon: LucideIcons.share2,
+                        height: 48,
+                        onPressed: () => onShare(invite!),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _SquareIconAction(
+                      icon: copied ? LucideIcons.check : LucideIcons.copy,
+                      tooltip: copied ? 'Copied key' : 'Copy key',
+                      onPressed: () => onCopy(invite!.code),
+                    ),
+                    const SizedBox(width: 8),
+                    _SquareIconAction(
+                      icon: LucideIcons.refreshCw,
+                      tooltip: 'New key',
+                      onPressed: loading ? null : onRefresh,
+                    ),
+                  ],
                 ),
               ],
-            ),
-          ],
-          const SizedBox(height: 14),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: palette.pineAccent,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  'Waiting quietly for them. Once paired, this door locks behind you.',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.labelSmall,
-                ),
-              ),
             ],
           ),
-          if (!firebaseReady && onSimulateJoin != null) ...[
-            const SizedBox(height: 14),
-            TextButton.icon(
-              onPressed: onSimulateJoin,
-              icon: Icon(
-                LucideIcons.heartHandshake,
-                size: 16,
-                color: palette.romanticAccent,
-              ),
-              label: Text(
-                'Try local pair preview (skip waiting)',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: palette.romanticAccent,
-                      fontWeight: FontWeight.w600,
-                    ),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: palette.pineAccent,
               ),
             ),
+            const SizedBox(width: 8),
+            Text(
+              'Waiting quietly for them...',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: palette.pineAccent,
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
           ],
+        ),
+        if (!firebaseReady && onSimulateJoin != null) ...[
+          const SizedBox(height: 6),
+          Center(
+            child: TextButton(
+              onPressed: onSimulateJoin,
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 44),
+                foregroundColor: palette.romanticAccent,
+              ),
+              child: const Text(
+                'Try local pair preview (skip waiting)',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
         ],
+      ],
+    );
+  }
+}
+
+class _SquareIconAction extends StatelessWidget {
+  const _SquareIconAction({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.jaan;
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Material(
+            color: palette.glassTint,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: palette.outline.withValues(alpha: 0.34)),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: onPressed,
+              child: Center(
+                child: Icon(icon, size: 19, color: palette.textPrimary),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -728,139 +811,151 @@ class _JoinPartnerPanelState extends State<_JoinPartnerPanel> {
     final canSubmit =
         InviteCodeHelper.isValidFormat(current) && !widget.isJoining;
 
-    return GlassPanel(
-      borderRadius: 24,
-      padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Scan their QR pass, or type their 6-letter key.',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 16),
-          GoldButton(
-            label: "Scan Partner's QR",
-            icon: LucideIcons.qrCode,
-            onPressed: widget.isJoining ? null : widget.onScanQr,
-          ),
-          const SizedBox(height: 18),
-          Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GlassPanel(
+          borderRadius: 22,
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: Divider(color: palette.outline.withValues(alpha: 0.28)),
+              Text(
+                'Scan their pass, or type their 6-letter key.',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium,
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Text(
-                  'or enter key',
-                  style: Theme.of(context).textTheme.labelSmall,
+              const SizedBox(height: 16),
+              GoldButton(
+                label: "Scan partner's QR",
+                icon: LucideIcons.qrCode,
+                onPressed: widget.isJoining ? null : widget.onScanQr,
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: Divider(
+                        color: palette.outline.withValues(alpha: 0.28)),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Text(
+                      'or enter key',
+                      style: Theme.of(context).textTheme.labelSmall,
+                    ),
+                  ),
+                  Expanded(
+                    child: Divider(
+                        color: palette.outline.withValues(alpha: 0.28)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              GestureDetector(
+                onTap: () => _focusNode.requestFocus(),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children:
+                          List.generate(NoorConstants.inviteCodeLength, (i) {
+                        final char = i < current.length ? current[i] : '';
+                        final isCurrentSlot =
+                            _focusNode.hasFocus && i == current.length;
+                        return Container(
+                          width: 46,
+                          height: 54,
+                          decoration: BoxDecoration(
+                            color: palette.bgBottom,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: isCurrentSlot
+                                  ? palette.romanticAccent
+                                  : char.isNotEmpty
+                                      ? palette.outline.withValues(alpha: 0.70)
+                                      : palette.outline.withValues(alpha: 0.30),
+                              width: isCurrentSlot ? 1.8 : 1,
+                            ),
+                          ),
+                          child: Center(
+                            child: Text(
+                              char,
+                              style: JaanTheme.serifItalic(
+                                fontSize: 24,
+                                color: palette.textPrimary,
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                    Opacity(
+                      opacity: 0.01,
+                      child: TextField(
+                        key: const ValueKey('noor_pair_code_input'),
+                        controller: widget.controller,
+                        focusNode: _focusNode,
+                        textCapitalization: TextCapitalization.characters,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        maxLength: 64,
+                        onChanged: (raw) {
+                          final extracted = InviteCodeHelper.extractCode(raw);
+                          if (extracted.isNotEmpty && extracted != raw) {
+                            widget.controller.value = TextEditingValue(
+                              text: extracted,
+                              selection: TextSelection.collapsed(
+                                offset: extracted.length,
+                              ),
+                            );
+                          } else {
+                            final norm = InviteCodeHelper.normalize(raw);
+                            if (norm.length > NoorConstants.inviteCodeLength) {
+                              final trimmed = norm.substring(
+                                0,
+                                NoorConstants.inviteCodeLength,
+                              );
+                              widget.controller.value = TextEditingValue(
+                                text: trimmed,
+                                selection: TextSelection.collapsed(
+                                  offset: trimmed.length,
+                                ),
+                              );
+                            }
+                          }
+                          widget.onChanged();
+                        },
+                        onSubmitted: (_) {
+                          if (canSubmit) widget.onSubmit();
+                        },
+                        decoration: const InputDecoration(
+                          counterText: '',
+                          border: InputBorder.none,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              Expanded(
-                child: Divider(color: palette.outline.withValues(alpha: 0.28)),
+              const SizedBox(height: 18),
+              GlassOutlineButton(
+                label: 'Join them',
+                icon: LucideIcons.heart,
+                isLoading: widget.isJoining,
+                onPressed: canSubmit ? widget.onSubmit : null,
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          GestureDetector(
-            onTap: () => _focusNode.requestFocus(),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                // 6 discrete tactile stationery slots
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: List.generate(NoorConstants.inviteCodeLength, (i) {
-                    final char = i < current.length ? current[i] : '';
-                    final isCurrentSlot =
-                        _focusNode.hasFocus && i == current.length;
-                    return Container(
-                      width: 46,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        color: palette.bgBottom,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: isCurrentSlot
-                              ? palette.romanticAccent
-                              : char.isNotEmpty
-                                  ? palette.outline.withValues(alpha: 0.70)
-                                  : palette.outline.withValues(alpha: 0.30),
-                          width: isCurrentSlot ? 1.8 : 1,
-                        ),
-                      ),
-                      child: Center(
-                        child: Text(
-                          char,
-                          style: JaanTheme.serifItalic(
-                            fontSize: 24,
-                            color: palette.textPrimary,
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
-                ),
-                // Transparent overlaid TextField preserves paste, autofill & a11y
-                Opacity(
-                  opacity: 0.01,
-                  child: TextField(
-                    key: const ValueKey('noor_pair_code_input'),
-                    controller: widget.controller,
-                    focusNode: _focusNode,
-                    textCapitalization: TextCapitalization.characters,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    maxLength: 64,
-                    onChanged: (raw) {
-                      final extracted = InviteCodeHelper.extractCode(raw);
-                      if (extracted.isNotEmpty && extracted != raw) {
-                        widget.controller.value = TextEditingValue(
-                          text: extracted,
-                          selection: TextSelection.collapsed(
-                            offset: extracted.length,
-                          ),
-                        );
-                      } else {
-                        final norm = InviteCodeHelper.normalize(raw);
-                        if (norm.length > NoorConstants.inviteCodeLength) {
-                          final trimmed = norm.substring(
-                            0,
-                            NoorConstants.inviteCodeLength,
-                          );
-                          widget.controller.value = TextEditingValue(
-                            text: trimmed,
-                            selection: TextSelection.collapsed(
-                              offset: trimmed.length,
-                            ),
-                          );
-                        }
-                      }
-                      widget.onChanged();
-                    },
-                    onSubmitted: (_) {
-                      if (canSubmit) widget.onSubmit();
-                    },
-                    decoration: const InputDecoration(
-                      counterText: '',
-                      border: InputBorder.none,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          GlassOutlineButton(
-            label: 'Join them',
-            icon: LucideIcons.heart,
-            isLoading: widget.isJoining,
-            onPressed: canSubmit ? widget.onSubmit : null,
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'Keys are single-use. Once paired, this room locks to just you two.',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.labelSmall,
+        ),
+      ],
     );
   }
 }

@@ -1,37 +1,31 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Authentic palettes built directly from `mattdesl/dictionary-of-colour-combinations`
-/// (Sanzo Wada's A Dictionary of Color Combinations) + Candlelight Night.
+/// Four curated Sanzo Wada-inspired couple palettes (`Cranberry & Cream`,
+/// `Evergreen & Gold`, `Rose & Mist`, and `Candlelight Night`).
 /// Stored verbatim in SharedPreferences / AppGroup so native widgets stay synced.
 enum JaanThemeId {
   christmasPremium(
     id: 'wada_pompeian_ivory',
-    label: 'Pompeian & Ivory',
-    subtitle: 'Ivory Buff, Cossack Green & Pompeian Red · Warm paper',
+    label: 'Cranberry & Cream',
+    subtitle: 'Everyday romance · warm paper',
     supportsSnow: true,
   ),
   evergreenLight(
     id: 'wada_diamine_naples',
-    label: 'Diamine & Naples',
-    subtitle: 'Soft Cream, Diamine Pine & Wada Red · Linen leaf',
+    label: 'Evergreen & Gold',
+    subtitle: 'Christmas · snow motes',
     supportsSnow: true,
   ),
   rose(
     id: 'wada_vandyke_turquoise',
-    label: 'Vandyke & Turquoise',
-    subtitle: 'Mist Turquoise, Spinel Rose & Vandyke Red · Cool mist',
-    supportsSnow: false,
-  ),
-  antwerpSand(
-    id: 'wada_brick_sulpher',
-    label: 'Brick & Sulpher',
-    subtitle: 'Sulpher Linen, Deep Pine & Brick Red · Sunlit ochre',
+    label: 'Rose & Mist',
+    subtitle: 'Soft, cool morning',
     supportsSnow: false,
   ),
   candlelightNight(
     id: 'wada_candlelight_night',
     label: 'Candlelight Night',
-    subtitle: 'Evening Espresso, Wax Seal & Antique Gold · Warm dark',
+    subtitle: 'Dark · espresso & antique gold',
     supportsSnow: true,
   );
 
@@ -55,7 +49,7 @@ enum JaanThemeId {
   }
 }
 
-/// Complete 60-30-10 Sanzo Wada palette passed via [ThemeData.extensions].
+/// High-contrast 60-30-10 Sanzo Wada palette passed via [ThemeData.extensions].
 @immutable
 class JaanPalette extends ThemeExtension<JaanPalette> {
   const JaanPalette({
@@ -96,14 +90,13 @@ class JaanPalette extends ThemeExtension<JaanPalette> {
   final Color textPrimary;
   final Color textSecondary;
 
-  /// One signature Sanzo Wada Premium Red used for highlighting, hearts & priority CTAs.
+  /// Primary theme accent used for CTAs, titles & heart actions.
   final Color romanticAccent;
   final Color romanticDeep;
 
-  /// Complementary evergreen / secondary Wada pigment.
+  /// Evergreen / Mint pigment reserved strictly for "live / waiting" status dots.
   final Color pineAccent;
 
-  /// Soft-bubble chat colors.
   final Color sentBubble;
   final Color onSentBubble;
   final Color receivedBubble;
@@ -135,16 +128,16 @@ class JaanPalette extends ThemeExtension<JaanPalette> {
         colors: [accentStart, accentEnd],
       );
 
-  /// Curated 8-color drawing palette taken verbatim from Sanzo Wada combinations.
+  /// Curated 8-color drawing ink palette anchored by theme pigments & Antique Gold.
   List<Color> get drawingColors => [
-        romanticAccent, // Signature Wada Red
-        textPrimary, // Deep Ink (adapts for light/dark themes)
-        accentEnd, // Yellow Ocher / Antique Gold
-        pineAccent, // Cossack / Diamine Green
-        const Color(0xFFF27291), // Spinel Red (Wada #147)
-        const Color(0xFF0093A5), // Cerulean Blue (Wada #264)
-        const Color(0xFFEBD3A2), // Ivory Buff (Wada #262)
-        const Color(0xFFFFFFFF), // White (Wada #55)
+        romanticAccent, // Cranberry / Evergreen / Rose Seal
+        textPrimary, // Deep Ink / Dark Text
+        accentEnd, // Gold jewel accent
+        pineAccent, // Evergreen / Mint
+        const Color(0xFFD96B84), // Rose Pink
+        const Color(0xFF008A9B), // Cerulean
+        const Color(0xFFF6E1E3), // Blush
+        const Color(0xFFFFFFFF), // White
       ];
 
   static JaanPalette forTheme(
@@ -152,130 +145,105 @@ class JaanPalette extends ThemeExtension<JaanPalette> {
     Brightness platformBrightness = Brightness.light,
   }) {
     return switch (id) {
-      // Wada Combos #311, #262 & #325: Ivory Buff + Yellow Ocher + Cossack Green + Pompeian Red
+      // Theme 1: Cranberry & Cream (Everyday romance · warm paper)
       JaanThemeId.christmasPremium => JaanPalette(
           themeId: id,
           brightness: Brightness.light,
-          bgTop: const Color(0xFFFCF9F2),
-          bgBottom: const Color(0xFFF3ECE0),
-          glassTint: const Color(0xFFFFFDF9),
-          glassBorder: const Color(0xFFDDCBB1),
-          outline: const Color(0xFF8F8277),
-          accentStart: const Color(0xFFEBD3A2), // Ivory Buff
-          accentEnd: const Color(0xFFE2B540), // Yellow Ocher
-          onAccent: const Color(0xFF231A0B),
-          textPrimary: const Color(0xFF1F1918),
-          textSecondary: const Color(0xFF5D534D),
-          romanticAccent: const Color(0xFFAB2439), // Pompeian Red (Combo #311)
-          romanticDeep: const Color(0xFF881B2C),
-          pineAccent: const Color(0xFF437742), // Cossack Green (Combo #262)
-          sentBubble: const Color(0xFFAB2439),
+          bgTop: const Color(0xFFFBF5EC), // Cream
+          bgBottom: const Color(0xFFF3EADB), // Parchment
+          glassTint: const Color(0xFFFFFFFF), // Paper
+          glassBorder: const Color(0xFFE3D5C1),
+          outline: const Color(0xFF8C777A),
+          accentStart: const Color(0xFFF6E1E3), // Blush
+          accentEnd: const Color(0xFFC9972B), // Gold (jewel accent only)
+          onAccent: const Color(0xFF2B1A1F),
+          textPrimary: const Color(0xFF2B1A1F), // Ink (15.3:1 on Cream)
+          textSecondary: const Color(0xFF6A5558), // Muted (6.3:1 on Cream)
+          romanticAccent: const Color(0xFFA3182F), // Cranberry (7.7:1 white)
+          romanticDeep: const Color(0xFF7C1022), // Wine
+          pineAccent: const Color(0xFF1E5B45), // Evergreen (live/waiting)
+          sentBubble: const Color(0xFFA3182F),
           onSentBubble: const Color(0xFFFFFFFF),
           receivedBubble: const Color(0xFFFFFFFF),
-          onReceivedBubble: const Color(0xFF1F1918),
-          shadowColor: const Color(0xFF3E3024),
-          pillBackground: const Color(0xFF1B1513).withValues(alpha: 0.62),
-          canvasBackdrop: const Color(0xFFFFFDF9),
+          onReceivedBubble: const Color(0xFF2B1A1F),
+          shadowColor: const Color(0xFF2B1A1F),
+          pillBackground: const Color(0xFF2B1A1F).withValues(alpha: 0.72),
+          canvasBackdrop: const Color(0xFFFFFFFF),
         ),
-      // Wada Combos #251 & #325: Naples Cream + Diamine Green + Yellow Ocher + Wada Red
+      // Theme 2: Evergreen & Gold (Christmas · snow motes)
       JaanThemeId.evergreenLight => JaanPalette(
           themeId: id,
           brightness: Brightness.light,
-          bgTop: const Color(0xFFF6F8F3),
-          bgBottom: const Color(0xFFEAEEE6),
-          glassTint: const Color(0xFFFCFDF9),
+          bgTop: const Color(0xFFFBF5EC), // Cream
+          bgBottom: const Color(0xFFF3EADB), // Parchment
+          glassTint: const Color(0xFFFFFFFF),
           glassBorder: const Color(0xFFD6DEC9),
-          outline: const Color(0xFF7F8E87),
-          accentStart: const Color(0xFFFBE6A0), // Naples Yellow
-          accentEnd: const Color(0xFFE2B540), // Yellow Ocher
+          outline: const Color(0xFF6E7D73),
+          accentStart: const Color(0xFFEBD3A2),
+          accentEnd: const Color(0xFFC9972B), // Gold
           onAccent: const Color(0xFF1C170C),
-          textPrimary: const Color(0xFF1A2622),
-          textSecondary: const Color(0xFF4C5E57),
-          romanticAccent: const Color(0xFFA72144), // Red (Combo #251)
-          romanticDeep: const Color(0xFF841835),
-          pineAccent: const Color(0xFF1A7444), // Diamine Green (Combo #251)
-          sentBubble: const Color(0xFF1A7444),
+          textPrimary: const Color(0xFF1E2622),
+          textSecondary: const Color(0xFF4D5E55),
+          romanticAccent: const Color(0xFF1E5B45), // Evergreen primary
+          romanticDeep: const Color(0xFF134231),
+          pineAccent: const Color(0xFFA3182F), // Cranberry live status dot
+          sentBubble: const Color(0xFF1E5B45),
           onSentBubble: const Color(0xFFFFFFFF),
           receivedBubble: const Color(0xFFFFFFFF),
-          onReceivedBubble: const Color(0xFF1A2622),
-          shadowColor: const Color(0xFF1F3029),
-          pillBackground: const Color(0xFF14211C).withValues(alpha: 0.62),
-          canvasBackdrop: const Color(0xFFFAFBF8),
+          onReceivedBubble: const Color(0xFF1E2622),
+          shadowColor: const Color(0xFF1E2622),
+          pillBackground: const Color(0xFF1E2622).withValues(alpha: 0.74),
+          canvasBackdrop: const Color(0xFFFFFFFF),
         ),
-      // Wada Combo #147: Turquoise Green + Spinel Red + Vandyke Red
+      // Theme 3: Rose & Mist (Soft, cool morning)
       JaanThemeId.rose => JaanPalette(
           themeId: id,
           brightness: Brightness.light,
           bgTop: const Color(0xFFF4FAF7),
           bgBottom: const Color(0xFFE7F2EC),
-          glassTint: const Color(0xFFFAFEFC),
+          glassTint: const Color(0xFFFFFFFF),
           glassBorder: const Color(0xFFB5DECC),
-          outline: const Color(0xFF857D7F),
-          accentStart: const Color(0xFFB5DECC), // Turquoise Green
-          accentEnd: const Color(0xFFF27291), // Spinel Red
-          onAccent: const Color(0xFF1D1316),
+          outline: const Color(0xFF7D7476),
+          accentStart: const Color(0xFFB5DECC),
+          accentEnd: const Color(0xFFC9972B),
+          onAccent: const Color(0xFF23181A),
           textPrimary: const Color(0xFF23181A),
           textSecondary: const Color(0xFF5A4B4E),
-          romanticAccent: const Color(0xFF82241F), // Vandyke Red (Combo #147)
-          romanticDeep: const Color(0xFF661A16),
-          pineAccent: const Color(0xFF3F6C58), // Deepened Pistachio Green (AA)
-          sentBubble: const Color(0xFF82241F),
+          romanticAccent: const Color(0xFF962939),
+          romanticDeep: const Color(0xFF721D2A),
+          pineAccent: const Color(0xFF1E5B45),
+          sentBubble: const Color(0xFF962939),
           onSentBubble: const Color(0xFFFFFFFF),
           receivedBubble: const Color(0xFFFFFFFF),
           onReceivedBubble: const Color(0xFF23181A),
-          shadowColor: const Color(0xFF2A2624),
-          pillBackground: const Color(0xFF211819).withValues(alpha: 0.62),
-          canvasBackdrop: const Color(0xFFFBFEFC),
+          shadowColor: const Color(0xFF23181A),
+          pillBackground: const Color(0xFF23181A).withValues(alpha: 0.72),
+          canvasBackdrop: const Color(0xFFFFFFFF),
         ),
-      // Wada Combos #246 & #137: Sulpher Yellow + Cinnamon Buff + Deep Pine + Brick Red
-      JaanThemeId.antwerpSand => JaanPalette(
-          themeId: id,
-          brightness: Brightness.light,
-          bgTop: const Color(0xFFFCF9EE),
-          bgBottom: const Color(0xFFF4EEDC),
-          glassTint: const Color(0xFFFFFDF7),
-          glassBorder: const Color(0xFFE7CFB0),
-          outline: const Color(0xFF908174),
-          accentStart: const Color(0xFFF5ECC2), // Sulpher Yellow
-          accentEnd: const Color(0xFFFDC57E), // Cinnamon Buff
-          onAccent: const Color(0xFF241B11),
-          textPrimary: const Color(0xFF261D17),
-          textSecondary: const Color(0xFF62554B),
-          romanticAccent: const Color(0xFFA84222), // Brick Red (Combo #246)
-          romanticDeep: const Color(0xFF873319),
-          pineAccent: const Color(0xFF3F6C58), // Deepened Pistachio Green (AA)
-          sentBubble: const Color(0xFFA84222),
-          onSentBubble: const Color(0xFFFFFFFF),
-          receivedBubble: const Color(0xFFFFFFFF),
-          onReceivedBubble: const Color(0xFF261D17),
-          shadowColor: const Color(0xFF3A2D21),
-          pillBackground: const Color(0xFF241B14).withValues(alpha: 0.62),
-          canvasBackdrop: const Color(0xFFFFFDF7),
-        ),
-      // Warm Evening Espresso, Wax Seal & Antique Gold (WCAG AA dark)
+      // Theme 4: Candlelight Night (Dark · espresso & antique gold)
       JaanThemeId.candlelightNight => JaanPalette(
           themeId: id,
           brightness: Brightness.dark,
-          bgTop: const Color(0xFF191412),
-          bgBottom: const Color(0xFF120E0D),
-          glassTint: const Color(0xFF241D1A),
-          glassBorder: const Color(0xFFF0C987).withValues(alpha: 0.24),
-          outline: const Color(0xFF7C6B62),
-          accentStart: const Color(0xFFF0C987), // Warm Candle Gold
-          accentEnd: const Color(0xFFD99B52), // Antique Amber
-          onAccent: const Color(0xFF1A130D),
-          textPrimary: const Color(0xFFF5EDE3),
-          textSecondary: const Color(0xFFC2B3A6),
-          romanticAccent: const Color(0xFFD96B78), // Soft Rose Seal (5.0:1 on dark)
-          romanticDeep: const Color(0xFF7E2835),
-          pineAccent: const Color(0xFF7DB08E), // Soft Sage
-          sentBubble: const Color(0xFF9E3746),
-          onSentBubble: const Color(0xFFFFF8F5),
-          receivedBubble: const Color(0xFF2A221F),
-          onReceivedBubble: const Color(0xFFF5EDE3),
-          shadowColor: const Color(0xFF090605),
-          pillBackground: const Color(0xFF0E0A09).withValues(alpha: 0.72),
-          canvasBackdrop: const Color(0xFF1E1815),
+          bgTop: const Color(0xFF130D0F), // Espresso
+          bgBottom: const Color(0xFF0C0709),
+          glassTint: const Color(0xFF241A1D), // Surface
+          glassBorder: const Color(0xFF47363B),
+          outline: const Color(0xFF7E686B),
+          accentStart: const Color(0xFFE4BB62), // Antique gold
+          accentEnd: const Color(0xFFE4BB62),
+          onAccent: const Color(0xFF130D0F),
+          textPrimary: const Color(0xFFF8EDE8), // Text (15+:1)
+          textSecondary: const Color(0xFFBBA8A6), // Muted (~8.5:1)
+          romanticAccent: const Color(0xFFD96B78), // High-contrast rose text/link accent (5.0:1)
+          romanticDeep: const Color(0xFF8E253B),
+          pineAccent: const Color(0xFF6FCB9F), // Mint (live/waiting)
+          sentBubble: const Color(0xFFC23A55), // Rose seal button fill (5.2:1 white)
+          onSentBubble: const Color(0xFFFFFFFF),
+          receivedBubble: const Color(0xFF241A1D),
+          onReceivedBubble: const Color(0xFFF8EDE8),
+          shadowColor: const Color(0xFF000000),
+          pillBackground: const Color(0xFF130D0F).withValues(alpha: 0.84),
+          canvasBackdrop: const Color(0xFF241A1D),
         ),
     };
   }

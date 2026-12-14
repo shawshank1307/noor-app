@@ -1,23 +1,25 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:noor/core/theme/theme_tokens.dart';
 import 'package:noor/core/widgets/glass_panel.dart';
 import 'package:noor/core/widgets/gold_button.dart';
 import 'package:noor/features/drawing/domain/stroke_model.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 
-/// Drawing controls: 8 colors, 3 brush sizes, eraser, undo/redo, and clear.
+/// Drawing controls: 8 colors, 3 brush sizes, stamps (heart/sparkle), eraser, undo/redo, clear.
 class CanvasToolbar extends StatelessWidget {
   const CanvasToolbar({
     super.key,
     required this.colors,
     required this.selectedColor,
     required this.selectedBrushSize,
+    required this.selectedStamp,
     required this.isEraser,
     required this.canUndo,
     required this.canRedo,
     required this.hasStrokes,
     required this.onSelectColor,
     required this.onSelectBrushSize,
+    required this.onSelectStamp,
     required this.onToggleEraser,
     required this.onUndo,
     required this.onRedo,
@@ -27,12 +29,14 @@ class CanvasToolbar extends StatelessWidget {
   final List<Color> colors;
   final Color selectedColor;
   final BrushSize selectedBrushSize;
+  final StampKind selectedStamp;
   final bool isEraser;
   final bool canUndo;
   final bool canRedo;
   final bool hasStrokes;
   final ValueChanged<Color> onSelectColor;
   final ValueChanged<BrushSize> onSelectBrushSize;
+  final ValueChanged<StampKind> onSelectStamp;
   final VoidCallback onToggleEraser;
   final VoidCallback onUndo;
   final VoidCallback onRedo;
@@ -43,12 +47,11 @@ class CanvasToolbar extends StatelessWidget {
     final palette = context.jaan;
 
     return GlassPanel(
-      borderRadius: 30,
+      borderRadius: 22,
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // 8 color swatches in one balanced row (44px+ vertical target)
           Row(
             children: [
               for (var i = 0; i < colors.length; i++)
@@ -58,24 +61,25 @@ class CanvasToolbar extends StatelessWidget {
                     index: i,
                     selected: !isEraser &&
                         selectedColor.toARGB32() == colors[i].toARGB32(),
-                    borderColor: palette.accentStart,
+                    borderColor: palette.accentEnd,
                     onTap: () => onSelectColor(colors[i]),
                   ),
                 ),
             ],
           ),
           const SizedBox(height: 10),
-          // Brush sizes + Eraser + Undo/Redo + Clear in a single sleek row on phones
           Wrap(
             alignment: WrapAlignment.center,
             crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 2,
+            spacing: 4,
             runSpacing: 6,
             children: [
               for (final size in BrushSize.values)
                 _BrushSizeButton(
                   brushSize: size,
-                  selected: selectedBrushSize == size,
+                  selected: selectedStamp == StampKind.none &&
+                      !isEraser &&
+                      selectedBrushSize == size,
                   dotColor: isEraser ? palette.textSecondary : selectedColor,
                   onTap: () => onSelectBrushSize(size),
                 ),
@@ -83,13 +87,47 @@ class CanvasToolbar extends StatelessWidget {
                 width: 1,
                 height: 22,
                 margin: const EdgeInsets.symmetric(horizontal: 2),
-                color: palette.glassBorder,
+                color: palette.outline.withValues(alpha: 0.25),
+              ),
+              GlassIconButton(
+                icon: LucideIcons.heart,
+                tooltip: 'Heart stamp',
+                size: 44,
+                iconSize: 17,
+                iconColor: selectedStamp == StampKind.heart
+                    ? palette.onSentBubble
+                    : palette.romanticAccent,
+                backgroundColor: selectedStamp == StampKind.heart
+                    ? palette.romanticAccent
+                    : palette.glassTint,
+                onPressed: () => onSelectStamp(
+                  selectedStamp == StampKind.heart
+                      ? StampKind.none
+                      : StampKind.heart,
+                ),
+              ),
+              GlassIconButton(
+                icon: LucideIcons.sparkles,
+                tooltip: 'Sparkle stamp',
+                size: 44,
+                iconSize: 17,
+                iconColor: selectedStamp == StampKind.sparkle
+                    ? palette.onSentBubble
+                    : palette.accentEnd,
+                backgroundColor: selectedStamp == StampKind.sparkle
+                    ? palette.romanticAccent
+                    : palette.glassTint,
+                onPressed: () => onSelectStamp(
+                  selectedStamp == StampKind.sparkle
+                      ? StampKind.none
+                      : StampKind.sparkle,
+                ),
               ),
               GlassIconButton(
                 icon: LucideIcons.eraser,
                 tooltip: 'Eraser',
                 size: 44,
-                iconSize: 18,
+                iconSize: 17,
                 iconColor:
                     isEraser ? palette.onSentBubble : palette.textPrimary,
                 backgroundColor:
@@ -100,30 +138,30 @@ class CanvasToolbar extends StatelessWidget {
                 icon: LucideIcons.undo2,
                 tooltip: 'Undo',
                 size: 44,
-                iconSize: 18,
+                iconSize: 17,
                 iconColor: canUndo
                     ? palette.textPrimary
-                    : palette.textSecondary.withValues(alpha: 0.4),
+                    : palette.textSecondary.withValues(alpha: 0.45),
                 onPressed: canUndo ? onUndo : null,
               ),
               GlassIconButton(
                 icon: LucideIcons.redo2,
                 tooltip: 'Redo',
                 size: 44,
-                iconSize: 18,
+                iconSize: 17,
                 iconColor: canRedo
                     ? palette.textPrimary
-                    : palette.textSecondary.withValues(alpha: 0.4),
+                    : palette.textSecondary.withValues(alpha: 0.45),
                 onPressed: canRedo ? onRedo : null,
               ),
               GlassIconButton(
                 icon: LucideIcons.trash2,
                 tooltip: 'Clear canvas',
                 size: 44,
-                iconSize: 18,
+                iconSize: 17,
                 iconColor: hasStrokes
                     ? palette.romanticAccent
-                    : palette.textSecondary.withValues(alpha: 0.4),
+                    : palette.textSecondary.withValues(alpha: 0.45),
                 onPressed: hasStrokes ? onClear : null,
               ),
             ],

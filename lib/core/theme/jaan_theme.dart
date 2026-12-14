@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:noor/core/theme/theme_tokens.dart';
 
-/// Builds tactile editorial [ThemeData] using Playfair Display Italic & Inter.
+/// Builds tactile editorial [ThemeData] using Playfair Display Italic & Inter
+/// with minimum 12px legible scale and >= 4.5:1 text contrast.
 class JaanTheme {
   const JaanTheme._();
 
@@ -41,7 +42,7 @@ class JaanTheme {
       onPrimary: palette.onSentBubble,
       secondary: palette.accentEnd,
       onSecondary: palette.onAccent,
-      error: palette.isDark ? palette.romanticAccent : const Color(0xFFB72430),
+      error: palette.isDark ? palette.romanticAccent : const Color(0xFFA3182F),
       onError: palette.onSentBubble,
       surface: palette.bgTop,
       onSurface: palette.textPrimary,
@@ -101,7 +102,7 @@ class JaanTheme {
         fontFamily: bodyFontFamily,
         fontSize: 12,
         fontWeight: FontWeight.w500,
-        letterSpacing: 0.2,
+        letterSpacing: 0.15,
         color: palette.textSecondary,
       ),
     );
