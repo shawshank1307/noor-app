@@ -113,7 +113,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Notes, sketches, and small moments—held only for each other.',
+                      'Live photos and sketches pinned to each other\'s Home Screen.',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),

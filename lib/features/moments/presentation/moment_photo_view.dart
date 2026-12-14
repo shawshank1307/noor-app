@@ -1,11 +1,13 @@
 import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:noor/core/theme/theme_tokens.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:noor/core/theme/jaan_theme.dart';
+import 'package:noor/core/theme/theme_tokens.dart';
 
-/// Shared image widget supporting network URLs (cached), `file://`, and `asset:`.
+/// Shared image widget supporting network URLs (cached), `file://`, `asset:`,
+/// and programmatic hand-drawn preview sketches (`sketch:...`).
 class MomentPhotoView extends StatelessWidget {
   const MomentPhotoView({
     super.key,
@@ -23,6 +25,10 @@ class MomentPhotoView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.jaan;
+
+    if (imageUrl.startsWith('sketch:')) {
+      return _ProgrammaticSketchView(palette: palette);
+    }
 
     if (imageUrl.startsWith('file://')) {
       final path = Uri.parse(imageUrl).toFilePath();
@@ -76,4 +82,150 @@ class MomentPhotoView extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Pure Flutter vector line-art doodle used in Interactive Preview mode (zero stock/AI photos).
+class _ProgrammaticSketchView extends StatelessWidget {
+  const _ProgrammaticSketchView({required this.palette});
+
+  final JaanPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(color: palette.canvasBackdrop),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          CustomPaint(
+            painter: _MinimalDoodlePainter(
+              inkColor: palette.textPrimary,
+              accentRed: palette.romanticAccent,
+              goldColor: palette.accentEnd,
+              subtleLineColor: palette.outline.withValues(alpha: 0.14),
+            ),
+          ),
+          Positioned(
+            left: 16,
+            top: 14,
+            child: Text(
+              'hand-drawn preview',
+              style: JaanTheme.serifItalic(
+                fontSize: 13,
+                color: palette.textSecondary,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MinimalDoodlePainter extends CustomPainter {
+  _MinimalDoodlePainter({
+    required this.inkColor,
+    required this.accentRed,
+    required this.goldColor,
+    required this.subtleLineColor,
+  });
+
+  final Color inkColor;
+  final Color accentRed;
+  final Color goldColor;
+  final Color subtleLineColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Subtle stationery ruled lines
+    final rulePaint = Paint()
+      ..color = subtleLineColor
+      ..strokeWidth = 1;
+    const step = 28.0;
+    for (var y = step; y < size.height; y += step) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), rulePaint);
+    }
+
+    final cx = size.width * 0.5;
+    final cy = size.height * 0.52;
+    final scale = size.shortestSide * 0.28;
+
+    // Continuous hand-drawn ink loop leading into a crimson heart
+    final loopPaint = Paint()
+      ..color = inkColor.withValues(alpha: 0.85)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final swoosh = Path()
+      ..moveTo(cx - scale * 1.45, cy + scale * 0.45)
+      ..cubicTo(
+        cx - scale * 0.9,
+        cy + scale * 0.72,
+        cx - scale * 0.55,
+        cy - scale * 0.05,
+        cx - scale * 0.25,
+        cy + scale * 0.10,
+      );
+    canvas.drawPath(swoosh, loopPaint);
+
+    final heartPaint = Paint()
+      ..color = accentRed
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final heart = Path()
+      ..moveTo(cx, cy + scale * 0.58)
+      ..cubicTo(
+        cx - scale * 1.05,
+        cy - scale * 0.05,
+        cx - scale * 0.65,
+        cy - scale * 0.92,
+        cx,
+        cy - scale * 0.28,
+      )
+      ..cubicTo(
+        cx + scale * 0.65,
+        cy - scale * 0.92,
+        cx + scale * 1.05,
+        cy - scale * 0.05,
+        cx,
+        cy + scale * 0.58,
+      );
+    canvas.drawPath(heart, heartPaint);
+
+    // Three warm gold sparkles around the sketch
+    final sparkPaint = Paint()
+      ..color = goldColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round;
+
+    void drawSpark(Offset center, double r) {
+      canvas.drawLine(
+        Offset(center.dx, center.dy - r),
+        Offset(center.dx, center.dy + r),
+        sparkPaint,
+      );
+      canvas.drawLine(
+        Offset(center.dx - r, center.dy),
+        Offset(center.dx + r, center.dy),
+        sparkPaint,
+      );
+    }
+
+    drawSpark(Offset(cx + scale * 0.95, cy - scale * 0.55), 8);
+    drawSpark(Offset(cx - scale * 0.92, cy - scale * 0.48), 6);
+    drawSpark(Offset(cx + scale * 1.15, cy + scale * 0.20), 5);
+  }
+
+  @override
+  bool shouldRepaint(covariant _MinimalDoodlePainter oldDelegate) =>
+      oldDelegate.inkColor != inkColor ||
+      oldDelegate.accentRed != accentRed ||
+      oldDelegate.goldColor != goldColor;
 }

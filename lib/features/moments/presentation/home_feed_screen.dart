@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:noor/app/constants.dart';
 import 'package:noor/app/preview_mode_provider.dart';
 import 'package:noor/app/router.dart';
 import 'package:noor/core/errors/app_failure.dart';
@@ -32,8 +31,6 @@ import 'package:noor/features/pairing/data/pairing_repository.dart';
 import 'package:noor/features/pairing/domain/pair_model.dart';
 import 'package:noor/features/settings/settings_controller.dart';
 import 'package:noor/features/widget_sync/widget_sync_service.dart';
-
-enum _HomeFeedViewMode { timeline, gallery }
 
 class _MoodPreset {
   const _MoodPreset(this.key, this.label, this.icon);
@@ -62,6 +59,10 @@ IconData _moodIconFor(String? keyOrEmoji) {
   };
 }
 
+/// Focused two-person Widget & Sketch companion screen.
+/// Shows your partner's latest photo/drawing live-synced to your Home Screen widget,
+/// the latest frame you sent to theirs, your shared visual keepsakes grid,
+/// and direct Send Photo / Draw actions (zero texting clutter).
 class HomeFeedScreen extends ConsumerStatefulWidget {
   const HomeFeedScreen({super.key});
 
@@ -70,15 +71,11 @@ class HomeFeedScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
-  final _messageController = TextEditingController();
   final _scrollController = ScrollController();
 
-  _HomeFeedViewMode _viewMode = _HomeFeedViewMode.timeline;
-  MomentModel? _replyingTo;
   int _heartPulseTrigger = 0;
   String? _lastSyncedPartnerMomentId;
   bool _checkedNotifications = false;
-  bool _sendingText = false;
   DateTime? _nudgeCooldownUntil;
   Timer? _cooldownTimer;
 
@@ -91,7 +88,6 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
   @override
   void dispose() {
     _cooldownTimer?.cancel();
-    _messageController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -135,22 +131,16 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
   }
 
   Future<void> _openSendSheet({Uint8List? initialDrawingBytes}) async {
-    final replyTarget = _replyingTo;
     final sent = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => SendMomentSheet(
         initialDrawingBytes: initialDrawingBytes,
-        replyToMomentId: replyTarget?.id,
-        replyPreview: _buildReplySnippet(replyTarget),
       ),
     );
     if (sent == true && mounted) {
-      setState(() {
-        _heartPulseTrigger += 1;
-        _replyingTo = null;
-      });
+      setState(() => _heartPulseTrigger += 1);
     }
   }
 
@@ -158,51 +148,6 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
     final bytes = await context.push<Uint8List>(JaanRoutes.draw);
     if (bytes != null && mounted) {
       await _openSendSheet(initialDrawingBytes: bytes);
-    }
-  }
-
-  String? _buildReplySnippet(MomentModel? target) {
-    if (target == null) return null;
-    if (target.caption.trim().isNotEmpty) return target.caption.trim();
-    return target.type == MomentType.drawing
-        ? 'Hand-drawn note'
-        : 'Photo moment';
-  }
-
-  Future<void> _sendTextMessage({
-    required String pairId,
-    required String myUid,
-    required String myName,
-  }) async {
-    final text = _messageController.text.trim();
-    if (text.isEmpty || _sendingText) return;
-
-    final replyTarget = _replyingTo;
-    setState(() {
-      _sendingText = true;
-      _replyingTo = null;
-    });
-    _messageController.clear();
-    await HapticFeedback.lightImpact();
-
-    try {
-      await ref.read(momentsRepositoryProvider).sendTextMessage(
-            pairId: pairId,
-            senderUid: myUid,
-            senderName: myName,
-            text: text,
-            themeId: ref.read(settingsControllerProvider).themeId.id,
-            replyToMomentId: replyTarget?.id,
-            replyPreview: _buildReplySnippet(replyTarget),
-          );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppFailure.from(e).message)),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _sendingText = false);
     }
   }
 
@@ -374,11 +319,6 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
     );
   }
 
-  void _startReply(MomentModel moment) {
-    HapticFeedback.selectionClick();
-    setState(() => _replyingTo = moment);
-  }
-
   @override
   Widget build(BuildContext context) {
     final palette = context.jaan;
@@ -391,11 +331,6 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
         : isFirebaseReady
             ? (ref.watch(authStateProvider).value?.uid ?? '')
             : (localProfile?.uid ?? previewUserId);
-    final myName = inPreview
-        ? previewUserProfile.displayName
-        : isFirebaseReady
-            ? (ref.watch(currentUserProfileProvider).value?.displayName ?? 'You')
-            : (localProfile?.displayName ?? 'You');
 
     final watchedPair = ref.watch(activePairProvider).value;
     final pair = inPreview ? (watchedPair ?? previewPairModel) : watchedPair;
@@ -414,11 +349,12 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
     final nudgeInCooldown =
         _nudgeCooldownUntil != null && now.isBefore(_nudgeCooldownUntil!);
 
+    // Sync partner's newest photo or drawing automatically to this device's Home Screen widget.
     ref.listen<AsyncValue<List<MomentModel>>>(momentsStreamProvider, (prev, next) {
       final list = next.value;
       if (list == null || list.isEmpty || myUid.isEmpty) return;
       final latestPartner = list.cast<MomentModel?>().firstWhere(
-            (m) => m != null && m.senderUid != myUid,
+            (m) => m != null && m.hasMedia && m.senderUid != myUid,
             orElse: () => null,
           );
       if (latestPartner != null &&
@@ -458,7 +394,7 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
+                padding: const EdgeInsets.fromLTRB(14, 2, 14, 8),
                 child: Row(
                   children: [
                     _SelfMoodChip(
@@ -473,24 +409,51 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                               ),
                     ),
                     const Spacer(),
-                    _FeedViewSwitch(
-                      mode: _viewMode,
-                      onChanged: (next) {
-                        HapticFeedback.selectionClick();
-                        setState(() => _viewMode = next);
-                      },
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: palette.glassTint,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: palette.outline.withValues(alpha: 0.25),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            LucideIcons.smartphone,
+                            size: 13,
+                            color: palette.pineAccent,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Live widget sync',
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(
+                                  color: palette.textPrimary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
               ),
               if (!isOnline && !inPreview && isFirebaseReady)
                 const Padding(
-                  padding: EdgeInsets.fromLTRB(12, 4, 12, 0),
+                  padding: EdgeInsets.fromLTRB(14, 0, 14, 6),
                   child: JaanOfflineBanner(),
                 ),
               if (pendingUpload != null)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
                   child: _UploadProgressBanner(
                     upload: pendingUpload,
                     onRetry: () => ref
@@ -506,105 +469,126 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                   children: [
                     momentsAsync.when(
                       loading: () => const JaanLoadingView(
-                        message: 'Opening your room...',
+                        message: 'Opening your shared frame...',
                       ),
                       error: (error, _) => JaanErrorView(
                         message: AppFailure.from(error).message,
                         onRetry: () => ref.invalidate(momentsStreamProvider),
                       ),
                       data: (moments) {
-                        if (moments.isEmpty) {
+                        final mediaMoments =
+                            moments.where((m) => m.hasMedia).toList();
+
+                        if (mediaMoments.isEmpty) {
                           return JaanEmptyView(
-                            title: 'Quiet for now',
+                            title: 'Your frame is clear',
                             subtitle:
-                                'Leave a note, photo, or sketch—it lands on $partnerName\'s screen.',
-                            actionLabel: 'Send the first note',
+                                'Send a photo or draw a quick sketch—it updates straight on $partnerName\'s Home Screen widget.',
+                            actionLabel: 'Send Photo',
                             onAction: _openSendSheet,
                           );
                         }
 
-                        final mediaMoments =
-                            moments.where((m) => m.hasMedia).toList();
-
-                        if (_viewMode == _HomeFeedViewMode.gallery) {
-                          return _MemoryWallGrid(
-                            mediaMoments: mediaMoments,
-                            myUid: myUid,
-                            onOpenDetail: _openDetail,
-                            onDoubleTapHeart: (m) => _toggleHeart(m, myUid),
-                            onAddPhoto: _openSendSheet,
-                          );
-                        }
-
-                        final partnerLatestMedia = mediaMoments
+                        final partnerLatest = mediaMoments
                             .cast<MomentModel?>()
                             .firstWhere(
                               (m) => m != null && m.senderUid != myUid,
-                              orElse: () => mediaMoments.isNotEmpty
-                                  ? mediaMoments.first
-                                  : null,
+                              orElse: () => null,
+                            );
+                        final myLatest = mediaMoments
+                            .cast<MomentModel?>()
+                            .firstWhere(
+                              (m) => m != null && m.senderUid == myUid,
+                              orElse: () => null,
                             );
 
-                        // Chronological order for soft-bubble chat stream (oldest -> newest).
-                        final chronological = moments.reversed.toList();
+                        final gridMoments = partnerLatest == null
+                            ? mediaMoments
+                            : mediaMoments
+                                .where((m) => m.id != partnerLatest.id)
+                                .toList();
 
                         return ListView(
-                          key: const ValueKey('noor_timeline_list'),
+                          key: const ValueKey('noor_widget_home_list'),
                           controller: _scrollController,
-                          padding: const EdgeInsets.only(top: 6, bottom: 16),
+                          padding: const EdgeInsets.fromLTRB(14, 4, 14, 18),
                           children: [
-                            if (partnerLatestMedia != null) ...[
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: BubbleStyleTokens.horizontalMargin,
-                                ),
-                                child: _EditorialLatestFrame(
-                                  moment: partnerLatestMedia,
-                                  isMine:
-                                      partnerLatestMedia.senderUid == myUid,
-                                  isLiked:
-                                      partnerLatestMedia.isLikedBy(myUid),
-                                  onTap: () => _openDetail(partnerLatestMedia),
-                                  onDoubleTap: () =>
-                                      _toggleHeart(partnerLatestMedia, myUid),
-                                  onLongPress: () =>
-                                      _startReply(partnerLatestMedia),
-                                ),
+                            // 1. Primary Hero Card — Partner's frame on YOUR widget
+                            _WidgetHeroCard(
+                              moment: partnerLatest,
+                              partnerName: partnerName,
+                              myUid: myUid,
+                              onTap: partnerLatest == null
+                                  ? null
+                                  : () => _openDetail(partnerLatest),
+                              onDoubleTap: partnerLatest == null
+                                  ? null
+                                  : () => _toggleHeart(partnerLatest, myUid),
+                              onHeartTap: partnerLatest == null
+                                  ? null
+                                  : () => _toggleHeart(partnerLatest, myUid),
+                            ),
+
+                            // 2. Compact strip showing what YOU put on HER widget
+                            if (myLatest != null) ...[
+                              const SizedBox(height: 12),
+                              _SentToPartnerBar(
+                                moment: myLatest,
+                                partnerName: partnerName,
+                                onTap: () => _openDetail(myLatest),
                               ),
-                              if (mediaMoments.length > 1) ...[
-                                const SizedBox(height: 10),
-                                SizedBox(
-                                  height: 68,
-                                  child: ListView.separated(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal:
-                                          BubbleStyleTokens.horizontalMargin,
-                                    ),
-                                    scrollDirection: Axis.horizontal,
-                                    itemCount: mediaMoments.length,
-                                    separatorBuilder: (_, _) =>
-                                        const SizedBox(width: 8),
-                                    itemBuilder: (context, index) {
-                                      final item = mediaMoments[index];
-                                      return _FramelessHistoryThumb(
-                                        moment: item,
-                                        isActive:
-                                            item.id == partnerLatestMedia.id,
-                                        onTap: () => _openDetail(item),
-                                      );
-                                    },
-                                  ),
-                                ),
-                              ],
-                              const SizedBox(height: 10),
                             ],
-                            for (var i = 0; i < chronological.length; i++)
-                              ..._buildTimelineWithDivider(
-                                chronological: chronological,
-                                index: i,
-                                myUid: myUid,
-                                heroMediaId: partnerLatestMedia?.id,
+
+                            // 3. Keepsake History Wall (photos & drawings)
+                            if (gridMoments.isNotEmpty) ...[
+                              const SizedBox(height: 20),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    'RECENT FRAMES',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelSmall
+                                        ?.copyWith(
+                                          letterSpacing: 1.3,
+                                          fontWeight: FontWeight.w700,
+                                          color: palette.romanticAccent,
+                                        ),
+                                  ),
+                                  Text(
+                                    '${mediaMoments.length} saved',
+                                    style:
+                                        Theme.of(context).textTheme.labelSmall,
+                                  ),
+                                ],
                               ),
+                              const SizedBox(height: 10),
+                              GridView.builder(
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                gridDelegate:
+                                    const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 2,
+                                  crossAxisSpacing: 12,
+                                  mainAxisSpacing: 12,
+                                  childAspectRatio: 0.80,
+                                ),
+                                itemCount: gridMoments.length,
+                                itemBuilder: (context, index) {
+                                  final item = gridMoments[index];
+                                  return _KeepsakeFrameTile(
+                                    moment: item,
+                                    isMine: item.senderUid == myUid,
+                                    isLiked: item.isLikedBy(myUid),
+                                    onTap: () => _openDetail(item),
+                                    onDoubleTap: () =>
+                                        _toggleHeart(item, myUid),
+                                  );
+                                },
+                              ),
+                            ],
                           ],
                         );
                       },
@@ -615,214 +599,17 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                   ],
                 ),
               ),
-              if (_replyingTo != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: palette.glassTint,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: palette.romanticAccent.withValues(alpha: 0.42),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 3,
-                          height: 28,
-                          decoration: BoxDecoration(
-                            color: palette.romanticAccent,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Replying to ${_replyingTo!.senderUid == myUid ? "yourself" : _replyingTo!.senderName}',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .labelSmall
-                                    ?.copyWith(
-                                      color: palette.romanticAccent,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                              ),
-                              Text(
-                                _buildReplySnippet(_replyingTo) ?? '',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodyMedium,
-                              ),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Cancel reply',
-                          onPressed: () => setState(() => _replyingTo = null),
-                          icon: Icon(
-                            LucideIcons.x,
-                            size: 16,
-                            color: palette.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
-                child: _SoftComposerBar(
-                  controller: _messageController,
-                  sending: _sendingText,
-                  onCameraOrGallery: _openSendSheet,
+                padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+                child: _WidgetActionDock(
+                  onSendPhoto: _openSendSheet,
                   onDraw: _openDrawThenSend,
-                  onSendText: pairId.isEmpty
-                      ? null
-                      : () => _sendTextMessage(
-                            pairId: pairId,
-                            myUid: myUid,
-                            myName: myName,
-                          ),
                 ),
               ),
             ],
           ),
         ),
       ),
-    );
-  }
-
-  List<Widget> _buildTimelineWithDivider({
-    required List<MomentModel> chronological,
-    required int index,
-    required String myUid,
-    String? heroMediaId,
-  }) {
-    final item = chronological[index];
-    final prev = index > 0 ? chronological[index - 1] : null;
-    final showDateHeader =
-        prev == null || !isSameCalendarDay(prev.createdAt, item.createdAt);
-
-    return [
-      if (showDateHeader)
-        _DateDividerPill(
-          label: formatDayDivider(item.createdAt),
-        ),
-      _buildTimelineBubble(
-        chronological: chronological,
-        index: index,
-        myUid: myUid,
-        heroMediaId: heroMediaId,
-        allowPrevGroup: !showDateHeader,
-      ),
-    ];
-  }
-
-  Widget _buildTimelineBubble({
-    required List<MomentModel> chronological,
-    required int index,
-    required String myUid,
-    String? heroMediaId,
-    required bool allowPrevGroup,
-  }) {
-    final item = chronological[index];
-    final prev = allowPrevGroup && index > 0 ? chronological[index - 1] : null;
-    final nextRaw =
-        index < chronological.length - 1 ? chronological[index + 1] : null;
-    final next = nextRaw != null && isSameCalendarDay(item.createdAt, nextRaw.createdAt)
-        ? nextRaw
-        : null;
-    final isMine = item.senderUid == myUid;
-    final isPinnedHeroMedia = item.id == heroMediaId;
-    final hasAttachedCaption = item.hasMedia && item.caption.isNotEmpty;
-
-    final position = BubbleGroupHelper.positionAt(
-      prevSenderUid: prev?.senderUid,
-      currentSenderUid: item.senderUid,
-      nextSenderUid: hasAttachedCaption && !isPinnedHeroMedia
-          ? item.senderUid
-          : next?.senderUid,
-    );
-
-    final timeLabel = formatTimeAgo(item.createdAt);
-
-    if (item.isTextOnly) {
-      return SoftTextBubble(
-        key: ValueKey('msg_${item.id}'),
-        text: item.caption,
-        timestampLabel: timeLabel,
-        isMine: isMine,
-        position: position,
-        isLiked: item.isLikedBy(myUid),
-        replyPreview: item.replyPreview,
-        onDoubleTap: () => _toggleHeart(item, myUid),
-        onLongPress: () => _startReply(item),
-      );
-    }
-
-    if (isPinnedHeroMedia) {
-      if (!hasAttachedCaption) return const SizedBox.shrink();
-      return SoftTextBubble(
-        key: ValueKey('cap_${item.id}'),
-        text: item.caption,
-        timestampLabel: timeLabel,
-        isMine: isMine,
-        position: BubbleGroupHelper.positionAt(
-          prevSenderUid: prev?.senderUid,
-          currentSenderUid: item.senderUid,
-          nextSenderUid: next?.senderUid,
-        ),
-        isLiked: item.isLikedBy(myUid),
-        replyPreview: item.replyPreview,
-        onDoubleTap: () => _toggleHeart(item, myUid),
-        onLongPress: () => _startReply(item),
-      );
-    }
-
-    final mediaWidget = SoftMediaBubble(
-      key: ValueKey('media_${item.id}'),
-      isMine: isMine,
-      position: position,
-      isLiked: item.isLikedBy(myUid),
-      timestampLabel: timeLabel,
-      onTap: () => _openDetail(item),
-      onDoubleTap: () => _toggleHeart(item, myUid),
-      onLongPress: () => _startReply(item),
-      media: MomentPhotoView(imageUrl: item.imageUrl),
-    );
-
-    if (!hasAttachedCaption) return mediaWidget;
-
-    final captionPosition = BubbleGroupHelper.positionAt(
-      prevSenderUid: item.senderUid,
-      currentSenderUid: item.senderUid,
-      nextSenderUid: next?.senderUid,
-    );
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        mediaWidget,
-        SoftTextBubble(
-          key: ValueKey('cap_${item.id}'),
-          text: item.caption,
-          timestampLabel: timeLabel,
-          isMine: isMine,
-          position: captionPosition,
-          isLiked: item.isLikedBy(myUid),
-          replyPreview: item.replyPreview,
-          onDoubleTap: () => _toggleHeart(item, myUid),
-          onLongPress: () => _startReply(item),
-        ),
-      ],
     );
   }
 }
@@ -855,7 +642,7 @@ class _CoupleMasthead extends StatelessWidget {
         (partnerStatusText != null && partnerStatusText!.trim().isNotEmpty);
     final statusSubtitle = hasStatus
         ? '${partnerStatusText!.trim()} · Day $daysTogether'
-        : 'With $partnerName · Day $daysTogether';
+        : 'Paired · Day $daysTogether';
 
     return GlassPanel(
       borderRadius: 22,
@@ -872,7 +659,7 @@ class _CoupleMasthead extends StatelessWidget {
                   children: [
                     Flexible(
                       child: Text(
-                        hasStatus ? partnerName : NoorConstants.appName,
+                        partnerName,
                         overflow: TextOverflow.ellipsis,
                         style: JaanTheme.serifItalic(
                           fontSize: 21,
@@ -1024,39 +811,137 @@ class _SelfMoodChip extends StatelessWidget {
   }
 }
 
-class _FeedViewSwitch extends StatelessWidget {
-  const _FeedViewSwitch({
-    required this.mode,
-    required this.onChanged,
+class _WidgetHeroCard extends StatelessWidget {
+  const _WidgetHeroCard({
+    required this.moment,
+    required this.partnerName,
+    required this.myUid,
+    this.onTap,
+    this.onDoubleTap,
+    this.onHeartTap,
   });
 
-  final _HomeFeedViewMode mode;
-  final ValueChanged<_HomeFeedViewMode> onChanged;
+  final MomentModel? moment;
+  final String partnerName;
+  final String myUid;
+  final VoidCallback? onTap;
+  final VoidCallback? onDoubleTap;
+  final VoidCallback? onHeartTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.jaan;
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: palette.glassTint,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: palette.outline.withValues(alpha: 0.26),
+    if (moment == null) {
+      return GlassPanel(
+        borderRadius: 24,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 30),
+        child: Column(
+          children: [
+            Icon(
+              LucideIcons.frame,
+              size: 36,
+              color: palette.romanticAccent,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Waiting for $partnerName',
+              style: JaanTheme.serifItalic(
+                fontSize: 22,
+                color: palette.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'As soon as $partnerName snaps a photo or draws something, it shows here and updates on your Home Screen widget.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ],
         ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      );
+    }
+
+    final item = moment!;
+    final isLiked = item.isLikedBy(myUid);
+
+    return GlassPanel(
+      borderRadius: 24,
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _ViewPill(
-            label: 'Timeline',
-            selected: mode == _HomeFeedViewMode.timeline,
-            onTap: () => onChanged(_HomeFeedViewMode.timeline),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+            child: Row(
+              children: [
+                Icon(
+                  item.type == MomentType.drawing
+                      ? LucideIcons.penTool
+                      : LucideIcons.camera,
+                  size: 14,
+                  color: palette.romanticAccent,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  'ON YOUR WIDGET · FROM $partnerName'.toUpperCase(),
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        letterSpacing: 1.1,
+                        fontWeight: FontWeight.w700,
+                        color: palette.romanticAccent,
+                      ),
+                ),
+                const Spacer(),
+                Text(
+                  formatTimeAgo(item.createdAt),
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+              ],
+            ),
           ),
-          _ViewPill(
-            label: 'Memories',
-            selected: mode == _HomeFeedViewMode.gallery,
-            onTap: () => onChanged(_HomeFeedViewMode.gallery),
+          SoftMediaBubble(
+            fullWidth: true,
+            height: 276,
+            isMine: false,
+            isLiked: isLiked,
+            timestampLabel: item.senderName,
+            onTap: onTap,
+            onDoubleTap: onDoubleTap,
+            media: Hero(
+              tag: 'hero_${item.id}',
+              child: MomentPhotoView(imageUrl: item.imageUrl),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  item.caption.isNotEmpty
+                      ? item.caption
+                      : (item.type == MomentType.drawing
+                          ? 'Hand-drawn note'
+                          : 'Pinned to your home screen'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: JaanTheme.serifItalic(
+                    fontSize: 18,
+                    color: palette.textPrimary,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              GlassIconButton(
+                icon: LucideIcons.heart,
+                tooltip: isLiked ? 'Unlike moment' : 'Send heart',
+                size: 46,
+                iconColor:
+                    isLiked ? palette.onSentBubble : palette.romanticAccent,
+                backgroundColor:
+                    isLiked ? palette.sentBubble : palette.bgBottom,
+                onPressed: onHeartTap,
+              ),
+            ],
           ),
         ],
       ),
@@ -1064,15 +949,15 @@ class _FeedViewSwitch extends StatelessWidget {
   }
 }
 
-class _ViewPill extends StatelessWidget {
-  const _ViewPill({
-    required this.label,
-    required this.selected,
+class _SentToPartnerBar extends StatelessWidget {
+  const _SentToPartnerBar({
+    required this.moment,
+    required this.partnerName,
     required this.onTap,
   });
 
-  final String label;
-  final bool selected;
+  final MomentModel moment;
+  final String partnerName;
   final VoidCallback onTap;
 
   @override
@@ -1080,57 +965,58 @@ class _ViewPill extends StatelessWidget {
     final palette = context.jaan;
     return Semantics(
       button: true,
-      selected: selected,
-      label: label,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          decoration: BoxDecoration(
-            color: selected ? palette.sentBubble : Colors.transparent,
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: selected ? palette.onSentBubble : palette.textSecondary,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DateDividerPill extends StatelessWidget {
-  const _DateDividerPill({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.jaan;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          decoration: BoxDecoration(
-            color: palette.glassTint,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: palette.outline.withValues(alpha: 0.24),
-            ),
-          ),
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
+      label: 'Latest frame sent to $partnerName',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: GlassPanel(
+            borderRadius: 18,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: MomentPhotoView(
+                      imageUrl: moment.imageUrl,
+                      errorIconSize: 18,
+                    ),
+                  ),
                 ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'On $partnerName\'s widget from you',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontSize: 14,
+                            ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        moment.caption.isNotEmpty
+                            ? '${moment.caption} · ${formatTimeAgo(moment.createdAt)}'
+                            : formatTimeAgo(moment.createdAt),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  LucideIcons.chevronRight,
+                  size: 18,
+                  color: palette.textSecondary,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1138,14 +1024,13 @@ class _DateDividerPill extends StatelessWidget {
   }
 }
 
-class _EditorialLatestFrame extends StatelessWidget {
-  const _EditorialLatestFrame({
+class _KeepsakeFrameTile extends StatelessWidget {
+  const _KeepsakeFrameTile({
     required this.moment,
     required this.isMine,
     required this.isLiked,
     required this.onTap,
     required this.onDoubleTap,
-    required this.onLongPress,
   });
 
   final MomentModel moment;
@@ -1153,280 +1038,131 @@ class _EditorialLatestFrame extends StatelessWidget {
   final bool isLiked;
   final VoidCallback onTap;
   final VoidCallback onDoubleTap;
-  final VoidCallback onLongPress;
 
   @override
   Widget build(BuildContext context) {
-    return SoftMediaBubble(
-      fullWidth: true,
-      height: 236,
-      isMine: isMine,
-      isLiked: isLiked,
-      timestampLabel: '${moment.senderName} · ${formatTimeAgo(moment.createdAt)}',
+    final palette = context.jaan;
+    return GestureDetector(
       onTap: onTap,
       onDoubleTap: onDoubleTap,
-      onLongPress: onLongPress,
-      media: Hero(
-        tag: 'hero_${moment.id}',
-        child: MomentPhotoView(imageUrl: moment.imageUrl),
-      ),
-    );
-  }
-}
-
-class _MemoryWallGrid extends StatelessWidget {
-  const _MemoryWallGrid({
-    required this.mediaMoments,
-    required this.myUid,
-    required this.onOpenDetail,
-    required this.onDoubleTapHeart,
-    required this.onAddPhoto,
-  });
-
-  final List<MomentModel> mediaMoments;
-  final String myUid;
-  final ValueChanged<MomentModel> onOpenDetail;
-  final ValueChanged<MomentModel> onDoubleTapHeart;
-  final VoidCallback onAddPhoto;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.jaan;
-    if (mediaMoments.isEmpty) {
-      return JaanEmptyView(
-        title: 'No keepsake frames yet',
-        subtitle:
-            'Photos and hand-drawn notes you exchange appear on your shared wall.',
-        actionLabel: 'Add a photo or sketch',
-        icon: LucideIcons.image,
-        onAction: onAddPhoto,
-      );
-    }
-
-    return GridView.builder(
-      padding: const EdgeInsets.fromLTRB(14, 8, 14, 20),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        childAspectRatio: 0.80,
-      ),
-      itemCount: mediaMoments.length,
-      itemBuilder: (context, index) {
-        final item = mediaMoments[index];
-        final isLiked = item.isLikedBy(myUid);
-        return GestureDetector(
-          onTap: () => onOpenDetail(item),
-          onDoubleTap: () => onDoubleTapHeart(item),
-          child: GlassPanel(
-            borderRadius: 18,
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: ClipRRect(
+      child: GlassPanel(
+        borderRadius: 18,
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: MomentPhotoView(imageUrl: item.imageUrl),
+                    child: MomentPhotoView(imageUrl: moment.imageUrl),
                   ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        item.caption.isNotEmpty
-                            ? item.caption
-                            : formatDayDivider(item.createdAt),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                              color: palette.textPrimary,
+                  Positioned(
+                    top: 6,
+                    left: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: palette.pillBackground,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            moment.type == MomentType.drawing
+                                ? LucideIcons.penTool
+                                : LucideIcons.camera,
+                            size: 10,
+                            color: Colors.white,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            isMine ? 'You' : moment.senderName,
+                            style: const TextStyle(
+                              fontSize: 10,
                               fontWeight: FontWeight.w600,
+                              color: Colors.white,
                             ),
+                          ),
+                        ],
                       ),
                     ),
-                    if (isLiked) ...[
-                      const SizedBox(width: 4),
-                      Icon(
-                        LucideIcons.heart,
-                        size: 13,
-                        color: palette.romanticAccent,
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _FramelessHistoryThumb extends StatelessWidget {
-  const _FramelessHistoryThumb({
-    required this.moment,
-    required this.isActive,
-    required this.onTap,
-  });
-
-  final MomentModel moment;
-  final bool isActive;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.jaan;
-    return Semantics(
-      button: true,
-      label:
-          'Moment from ${moment.senderName}, ${formatTimeAgo(moment.createdAt)}',
-      child: GestureDetector(
-        onTap: onTap,
-        child: Opacity(
-          opacity: isActive ? 1.0 : 0.78,
-          child: Container(
-            width: 68,
-            height: 68,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              border: isActive
-                  ? Border.all(color: palette.romanticAccent, width: 1.8)
-                  : null,
-              boxShadow: BubbleStyleTokens.softShadow(palette.shadowColor),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(18),
-              clipBehavior: Clip.antiAlias,
-              child: MomentPhotoView(
-                imageUrl: moment.imageUrl,
-                errorIconSize: 18,
+                  ),
+                ],
               ),
             ),
-          ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    moment.caption.isNotEmpty
+                        ? moment.caption
+                        : formatDayDivider(moment.createdAt),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: palette.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                ),
+                if (isLiked) ...[
+                  const SizedBox(width: 4),
+                  Icon(
+                    LucideIcons.heart,
+                    size: 13,
+                    color: palette.romanticAccent,
+                  ),
+                ],
+              ],
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _SoftComposerBar extends StatefulWidget {
-  const _SoftComposerBar({
-    required this.controller,
-    required this.sending,
-    required this.onCameraOrGallery,
+class _WidgetActionDock extends StatelessWidget {
+  const _WidgetActionDock({
+    required this.onSendPhoto,
     required this.onDraw,
-    required this.onSendText,
   });
 
-  final TextEditingController controller;
-  final bool sending;
-  final VoidCallback onCameraOrGallery;
+  final VoidCallback onSendPhoto;
   final VoidCallback onDraw;
-  final VoidCallback? onSendText;
 
-  @override
-  State<_SoftComposerBar> createState() => _SoftComposerBarState();
-}
-
-class _SoftComposerBarState extends State<_SoftComposerBar> {
   @override
   Widget build(BuildContext context) {
-    final palette = context.jaan;
-    final hasText = widget.controller.text.trim().isNotEmpty;
-
     return GlassPanel(
       borderRadius: 28,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      padding: const EdgeInsets.all(8),
       child: Row(
         children: [
-          GlassIconButton(
-            icon: LucideIcons.camera,
-            tooltip: 'Send photo',
-            size: 44,
-            iconSize: 19,
-            onPressed: widget.onCameraOrGallery,
-          ),
-          const SizedBox(width: 4),
-          GlassIconButton(
-            icon: LucideIcons.penTool,
-            tooltip: 'Draw a note',
-            size: 44,
-            iconSize: 19,
-            onPressed: widget.onDraw,
-          ),
-          const SizedBox(width: 6),
           Expanded(
-            child: TextField(
-              controller: widget.controller,
-              maxLength: NoorConstants.maxTextMessageLength,
-              minLines: 1,
-              maxLines: 3,
-              onChanged: (_) => setState(() {}),
-              onSubmitted: (_) => widget.onSendText?.call(),
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    fontSize: 15,
-                  ),
-              decoration: InputDecoration(
-                hintText: 'Write a note...',
-                counterText: '',
-                filled: true,
-                fillColor: palette.bgBottom,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 10,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(22),
-                  borderSide: BorderSide.none,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(22),
-                  borderSide: BorderSide.none,
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(22),
-                  borderSide: BorderSide.none,
-                ),
-              ),
+            flex: 6,
+            child: GoldButton(
+              label: 'Send Photo',
+              icon: LucideIcons.camera,
+              height: 50,
+              onPressed: onSendPhoto,
             ),
           ),
-          const SizedBox(width: 6),
-          Semantics(
-            button: true,
-            label: hasText ? 'Send note' : 'Send moment',
-            child: SizedBox(
-              width: 44,
-              height: 44,
-              child: Material(
-                color: palette.sentBubble,
-                shape: const CircleBorder(),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: hasText
-                      ? widget.onSendText
-                      : widget.onCameraOrGallery,
-                  child: Center(
-                    child: widget.sending
-                        ? SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              valueColor:
-                                  AlwaysStoppedAnimation(palette.onSentBubble),
-                            ),
-                          )
-                        : Icon(
-                            hasText ? LucideIcons.send : LucideIcons.plus,
-                            size: 19,
-                            color: palette.onSentBubble,
-                          ),
-                  ),
-                ),
-              ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 4,
+            child: GlassOutlineButton(
+              label: 'Draw',
+              icon: LucideIcons.penTool,
+              height: 50,
+              onPressed: onDraw,
             ),
           ),
         ],
@@ -1451,13 +1187,13 @@ class _UploadProgressBanner extends StatelessWidget {
     final palette = context.jaan;
     final failed = upload.status == UploadStatus.failed;
     final statusLabel = switch (upload.status) {
-      UploadStatus.compressing => 'Preparing photo...',
+      UploadStatus.compressing => 'Preparing frame...',
       UploadStatus.uploading =>
-        'Sending moment (${(upload.progress * 100).round()}%)',
+        'Updating partner widget (${(upload.progress * 100).round()}%)',
       UploadStatus.retrying =>
         'Retrying upload (attempt ${upload.attempts})...',
       UploadStatus.failed => upload.errorMessage ?? 'Upload paused',
-      UploadStatus.succeeded => 'Sent',
+      UploadStatus.succeeded => 'Updated',
     };
 
     return GlassPanel(

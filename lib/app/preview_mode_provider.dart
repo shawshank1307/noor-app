@@ -58,6 +58,8 @@ PairModel buildPreviewPairModel({
 
 final previewPairModel = buildPreviewPairModel();
 
+/// Initial demo state contains only a clean vector drawing preview (zero texting,
+/// zero AI-generated photography). Users can draw or pick photos live.
 List<MomentModel> buildInitialPreviewMoments({
   String myUid = previewUserId,
   String myName = 'You',
@@ -66,47 +68,15 @@ List<MomentModel> buildInitialPreviewMoments({
   final now = DateTime.now();
   return [
     MomentModel(
-      id: 'demo-4',
+      id: 'demo-sketch-1',
       pairId: previewPairId,
       senderUid: previewPartnerId,
       senderName: partnerName,
-      imageUrl: 'asset:assets/branding/sample_moment.jpg',
-      caption: 'Saved you a warm cup by the window',
-      type: MomentType.photo,
-      createdAt: now.subtract(const Duration(minutes: 4)),
+      imageUrl: 'sketch:preview_heart',
+      caption: 'Pinned a little sketch to your widget',
+      type: MomentType.drawing,
+      createdAt: now.subtract(const Duration(minutes: 6)),
       likedBy: [myUid],
-    ),
-    MomentModel(
-      id: 'demo-3',
-      pairId: previewPairId,
-      senderUid: myUid,
-      senderName: myName,
-      imageUrl: '',
-      caption: 'Be right there in 10 minutes',
-      type: MomentType.text,
-      createdAt: now.subtract(const Duration(minutes: 7)),
-      replyToMomentId: 'demo-1',
-      replyPreview: 'Just finished putting up the lights!',
-    ),
-    MomentModel(
-      id: 'demo-2',
-      pairId: previewPairId,
-      senderUid: myUid,
-      senderName: myName,
-      imageUrl: '',
-      caption: 'Bringing cinnamon cookies too',
-      type: MomentType.text,
-      createdAt: now.subtract(const Duration(minutes: 8)),
-    ),
-    MomentModel(
-      id: 'demo-1',
-      pairId: previewPairId,
-      senderUid: previewPartnerId,
-      senderName: partnerName,
-      imageUrl: '',
-      caption: 'Just finished putting up the lights!',
-      type: MomentType.text,
-      createdAt: now.subtract(const Duration(days: 1, minutes: 15)),
     ),
   ];
 }

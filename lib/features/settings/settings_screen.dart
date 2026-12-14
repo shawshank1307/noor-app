@@ -526,7 +526,7 @@ class _WidgetPreviewCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Saved you a warm cup by the window',
+                        'Pinned a sketch for your Home Screen',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(

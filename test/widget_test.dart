@@ -5,7 +5,7 @@ import 'package:noor/app/app.dart';
 
 void main() {
   testWidgets(
-      'Noor opens passwordless name ritual, enters QR/Code pairing, and launches preview',
+      'Noor opens passwordless name ritual, enters QR/Code pairing, and launches widget companion without texting UI',
       (WidgetTester tester) async {
     await tester.pumpWidget(
       const ProviderScope(
@@ -42,7 +42,7 @@ void main() {
     expect(find.text("Scan Partner's QR"), findsOneWidget);
     expect(find.text('Join them'), findsOneWidget);
 
-    // Return to My QR Pass and test local pair completion -> Home feed
+    // Return to My QR Pass and test local pair completion -> Widget Home
     await tester.tap(find.text('My QR Pass'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -53,16 +53,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1100));
     await tester.pump(const Duration(milliseconds: 350));
 
-    expect(find.text('Just finished putting up the lights!'), findsOneWidget);
-
-    // Toggle Timeline -> Memories wall
-    await tester.tap(find.text('Memories'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Saved you a warm cup by the window'), findsOneWidget);
+    // Focused Widget & Drawing UI (no chat input box)
+    expect(find.text('Write a note...'), findsNothing);
+    expect(find.text('Send Photo'), findsOneWidget);
+    expect(find.text('Draw'), findsOneWidget);
+    expect(find.text('Pinned a little sketch to your widget'), findsOneWidget);
   });
 
-  testWidgets('Peek inside first launches instant interactive preview',
+  testWidgets('Peek inside first launches instant interactive widget preview',
       (WidgetTester tester) async {
     await tester.pumpWidget(
       const ProviderScope(
@@ -78,14 +76,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
 
     expect(find.text('Preview'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Saved you a warm cup by the window'),
-      200,
-      scrollable: find.descendant(
-        of: find.byKey(const ValueKey('noor_timeline_list')),
-        matching: find.byType(Scrollable),
-      ),
-    );
-    expect(find.text('Saved you a warm cup by the window'), findsOneWidget);
+    expect(find.text('Pinned a little sketch to your widget'), findsOneWidget);
   });
 }

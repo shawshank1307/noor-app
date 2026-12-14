@@ -112,49 +112,7 @@ class MomentsRepository {
     return trimmed.substring(0, NoorConstants.maxCaptionLength);
   }
 
-  static String sanitizeTextMessage(String raw) {
-    final trimmed = raw.trim();
-    if (trimmed.length <= NoorConstants.maxTextMessageLength) return trimmed;
-    return trimmed.substring(0, NoorConstants.maxTextMessageLength);
-  }
-
-  /// Sends a soft-bubble text note directly into the couple stream.
-  Future<MomentModel> sendTextMessage({
-    required String pairId,
-    required String senderUid,
-    required String senderName,
-    required String text,
-    String? themeId,
-    String? replyToMomentId,
-    String? replyPreview,
-  }) async {
-    final clean = sanitizeTextMessage(text);
-    if (clean.isEmpty) {
-      throw const StorageFailure('Message cannot be empty.');
-    }
-    final moment = MomentModel(
-      id: _idGenerator(),
-      pairId: pairId,
-      senderUid: senderUid,
-      senderName: senderName,
-      imageUrl: '',
-      caption: clean,
-      type: MomentType.text,
-      createdAt: _clock(),
-      likedBy: const [],
-      themeId: themeId,
-      replyToMomentId: replyToMomentId,
-      replyPreview: replyPreview,
-    );
-    try {
-      await _backend.saveMoment(moment);
-      return moment;
-    } catch (e) {
-      throw AppFailure.from(e);
-    }
-  }
-
-  /// Compresses an image to <=1080px / <=~300KB, uploads it with progress,
+  /// Compresses a photo or drawing to <=1080px / <=~300KB, uploads it with progress,
   /// and automatically retries transient failures up to [maxRetries] times.
   Future<MomentModel> uploadMoment({
     required String pairId,

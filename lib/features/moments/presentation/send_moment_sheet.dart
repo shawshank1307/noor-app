@@ -177,9 +177,9 @@ class _SendMomentSheetState extends ConsumerState<SendMomentSheet> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Send a moment',
+                      'Update partner widget',
                       style: JaanTheme.serifItalic(
-                        fontSize: 24,
+                        fontSize: 22,
                         color: palette.textPrimary,
                       ),
                     ),
@@ -263,8 +263,8 @@ class _SendMomentSheetState extends ConsumerState<SendMomentSheet> {
                   fontWeight: FontWeight.w400,
                 ),
                 decoration: InputDecoration(
-                  labelText: 'Short caption (optional)',
-                  hintText: 'Thinking of you...',
+                  labelText: 'Widget caption (optional)',
+                  hintText: 'A short line on their widget...',
                   counterText:
                       '$captionLength/${NoorConstants.maxCaptionLength}',
                 ),
