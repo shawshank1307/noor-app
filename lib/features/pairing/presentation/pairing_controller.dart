@@ -145,30 +145,19 @@ class PairingController extends Notifier<PairingUiState> {
         createdAt: now,
       ),
     );
-    backend.pairs[previewPairId] = PairModel(
-      id: previewPairId,
-      memberUids: [activeUid, previewPartnerId],
-      members: {
-        activeUid: PairMemberInfo(
-          uid: activeUid,
-          displayName: myName,
-          statusEmoji: '☕',
-          statusText: 'Calm',
-        ),
-        previewPartnerId: PairMemberInfo(
-          uid: previewPartnerId,
-          displayName: partnerName,
-          statusEmoji: '🤍',
-          statusText: 'Missing you',
-          lastNudgeAt: now.subtract(const Duration(minutes: 12)),
-        ),
-      },
-      createdAt: now.subtract(const Duration(days: 42)),
+    backend.pairs[previewPairId] = buildPreviewPairModel(
+      myUid: activeUid,
+      myName: myName,
+      partnerName: partnerName,
     );
 
     ref.read(previewBackendProvider).seedMoments(
           previewPairId,
-          buildInitialPreviewMoments(),
+          buildInitialPreviewMoments(
+            myUid: activeUid,
+            myName: myName,
+            partnerName: partnerName,
+          ),
         );
     ref.read(localSessionProvider.notifier).setPairId(previewPairId);
     state = state.copyWith(isJoining: false, clearError: true);

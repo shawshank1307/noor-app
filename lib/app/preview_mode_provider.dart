@@ -29,24 +29,25 @@ const previewUserProfile = UserProfile(
 );
 
 PairModel buildPreviewPairModel({
+  String myUid = previewUserId,
   String myName = 'You',
   String partnerName = 'Her',
 }) {
   final now = DateTime.now();
   return PairModel(
     id: previewPairId,
-    memberUids: const [previewUserId, previewPartnerId],
+    memberUids: [myUid, previewPartnerId],
     members: {
-      previewUserId: PairMemberInfo(
-        uid: previewUserId,
+      myUid: PairMemberInfo(
+        uid: myUid,
         displayName: myName.trim().isEmpty ? 'You' : myName.trim(),
-        statusEmoji: '☕',
+        statusEmoji: 'coffee',
         statusText: 'Calm',
       ),
       previewPartnerId: PairMemberInfo(
         uid: previewPartnerId,
         displayName: partnerName.trim().isEmpty ? 'Her' : partnerName.trim(),
-        statusEmoji: '🤍',
+        statusEmoji: 'heart',
         statusText: 'Missing you',
         lastNudgeAt: now.subtract(const Duration(minutes: 12)),
       ),
@@ -57,25 +58,29 @@ PairModel buildPreviewPairModel({
 
 final previewPairModel = buildPreviewPairModel();
 
-List<MomentModel> buildInitialPreviewMoments() {
+List<MomentModel> buildInitialPreviewMoments({
+  String myUid = previewUserId,
+  String myName = 'You',
+  String partnerName = 'Her',
+}) {
   final now = DateTime.now();
   return [
     MomentModel(
       id: 'demo-4',
       pairId: previewPairId,
       senderUid: previewPartnerId,
-      senderName: 'Her',
+      senderName: partnerName,
       imageUrl: 'asset:assets/branding/sample_moment.jpg',
       caption: 'Saved you a warm cup by the window',
       type: MomentType.photo,
       createdAt: now.subtract(const Duration(minutes: 4)),
-      likedBy: const [previewUserId],
+      likedBy: [myUid],
     ),
     MomentModel(
       id: 'demo-3',
       pairId: previewPairId,
-      senderUid: previewUserId,
-      senderName: 'You',
+      senderUid: myUid,
+      senderName: myName,
       imageUrl: '',
       caption: 'Be right there in 10 minutes',
       type: MomentType.text,
@@ -86,8 +91,8 @@ List<MomentModel> buildInitialPreviewMoments() {
     MomentModel(
       id: 'demo-2',
       pairId: previewPairId,
-      senderUid: previewUserId,
-      senderName: 'You',
+      senderUid: myUid,
+      senderName: myName,
       imageUrl: '',
       caption: 'Bringing cinnamon cookies too',
       type: MomentType.text,
@@ -97,7 +102,7 @@ List<MomentModel> buildInitialPreviewMoments() {
       id: 'demo-1',
       pairId: previewPairId,
       senderUid: previewPartnerId,
-      senderName: 'Her',
+      senderName: partnerName,
       imageUrl: '',
       caption: 'Just finished putting up the lights!',
       type: MomentType.text,

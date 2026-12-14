@@ -216,15 +216,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       body: JaanScaffoldBackground(
         overlay: SnowOverlay(enabled: settings.snowEnabled),
         child: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 520),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                    child: Row(
                       children: [
                         GlassIconButton(
                           icon: LucideIcons.chevronLeft,
@@ -244,11 +244,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         const SizedBox(width: 46),
                       ],
                     ),
-                    const SizedBox(height: 18),
-                    _WidgetPreviewCard(
-                      partnerName: partner?.displayName ?? 'Her',
-                      palette: palette,
-                    ),
+                  ),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _WidgetPreviewCard(
+                            partnerName: partner?.displayName ?? 'Her',
+                            palette: palette,
+                          ),
                     const SizedBox(height: 20),
                     Text(
                       'Paper & Pigment',
@@ -280,32 +286,35 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         horizontal: 18,
                         vertical: 8,
                       ),
-                      child: SwitchListTile.adaptive(
-                        contentPadding: EdgeInsets.zero,
-                        value: settings.snowEnabled,
-                        activeThumbColor: palette.romanticAccent,
-                        activeTrackColor:
-                            palette.romanticAccent.withValues(alpha: 0.35),
-                        secondary: Icon(
-                          LucideIcons.snowflake,
-                          size: 22,
-                          color: palette.romanticAccent,
+                      child: Material(
+                        color: Colors.transparent,
+                        child: SwitchListTile.adaptive(
+                          contentPadding: EdgeInsets.zero,
+                          value: settings.snowEnabled,
+                          activeThumbColor: palette.romanticAccent,
+                          activeTrackColor:
+                              palette.romanticAccent.withValues(alpha: 0.35),
+                          secondary: Icon(
+                            LucideIcons.snowflake,
+                            size: 22,
+                            color: palette.romanticAccent,
+                          ),
+                          title: Text(
+                            'Soft winter snow',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          subtitle: Text(
+                            settings.themeId.supportsSnow
+                                ? 'Gentle drifting motes (respects Reduced Motion)'
+                                : 'Available on Pompeian, Diamine & Candlelight themes',
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                          onChanged: settings.themeId.supportsSnow
+                              ? (val) => ref
+                                  .read(settingsControllerProvider.notifier)
+                                  .setSnowEnabled(val)
+                              : null,
                         ),
-                        title: Text(
-                          'Soft winter snow',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        subtitle: Text(
-                          settings.themeId.supportsSnow
-                              ? 'Gentle drifting motes (respects Reduced Motion)'
-                              : 'Available on Pompeian, Diamine & Candlelight themes',
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                        onChanged: settings.themeId.supportsSnow
-                            ? (val) => ref
-                                .read(settingsControllerProvider.notifier)
-                                .setSnowEnabled(val)
-                            : null,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -443,9 +452,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ),
             ),
-          ),
+          ],
         ),
       ),
+    ),
+    ),
+    ),
     );
   }
 }

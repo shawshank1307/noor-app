@@ -36,19 +36,31 @@ import 'package:noor/features/widget_sync/widget_sync_service.dart';
 enum _HomeFeedViewMode { timeline, gallery }
 
 class _MoodPreset {
-  const _MoodPreset(this.emoji, this.label);
+  const _MoodPreset(this.key, this.label, this.icon);
 
-  final String emoji;
+  final String key;
   final String label;
+  final IconData icon;
 }
 
 const _moodPresets = <_MoodPreset>[
-  _MoodPreset('☕', 'Calm'),
-  _MoodPreset('🤍', 'Missing you'),
-  _MoodPreset('🌙', 'Tired'),
-  _MoodPreset('✨', 'Warm'),
-  _MoodPreset('📖', 'Busy, with you'),
+  _MoodPreset('coffee', 'Calm', LucideIcons.coffee),
+  _MoodPreset('heart', 'Missing you', LucideIcons.heart),
+  _MoodPreset('moon', 'Tired', LucideIcons.moon),
+  _MoodPreset('sparkles', 'Warm', LucideIcons.sparkles),
+  _MoodPreset('book', 'Busy, with you', LucideIcons.bookOpen),
 ];
+
+IconData _moodIconFor(String? keyOrEmoji) {
+  return switch (keyOrEmoji) {
+    'coffee' || '☕' => LucideIcons.coffee,
+    'heart' || '🤍' => LucideIcons.heart,
+    'moon' || '🌙' => LucideIcons.moon,
+    'sparkles' || '✨' => LucideIcons.sparkles,
+    'book' || '📖' => LucideIcons.bookOpen,
+    _ => LucideIcons.smile,
+  };
+}
 
 class HomeFeedScreen extends ConsumerStatefulWidget {
   const HomeFeedScreen({super.key});
@@ -297,7 +309,14 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                   children: [
                     for (final preset in _moodPresets)
                       ChoiceChip(
-                        label: Text('${preset.emoji}  ${preset.label}'),
+                        avatar: Icon(
+                          preset.icon,
+                          size: 15,
+                          color: currentMe?.statusText == preset.label
+                              ? palette.romanticAccent
+                              : palette.textSecondary,
+                        ),
+                        label: Text(preset.label),
                         selected: currentMe?.statusText == preset.label,
                         selectedColor:
                             palette.romanticAccent.withValues(alpha: 0.16),
@@ -318,8 +337,9 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                 if (currentMe?.hasStatus == true) ...[
                   const SizedBox(height: 10),
                   TextButton(
-                    onPressed: () =>
-                        Navigator.of(ctx).pop(const _MoodPreset('', '')),
+                    onPressed: () => Navigator.of(ctx).pop(
+                      const _MoodPreset('', '', LucideIcons.smile),
+                    ),
                     child: const Text('Clear status'),
                   ),
                 ],
@@ -334,7 +354,7 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
       await ref.read(pairingRepositoryProvider).updateStatus(
             pairId: pairId,
             uid: myUid,
-            emoji: selected.emoji,
+            emoji: selected.key,
             statusText: selected.label,
           );
     } catch (e) {
@@ -834,8 +854,7 @@ class _CoupleMasthead extends StatelessWidget {
     final hasStatus =
         (partnerStatusText != null && partnerStatusText!.trim().isNotEmpty);
     final statusSubtitle = hasStatus
-        ? '${partnerStatusEmoji ?? ''} ${partnerStatusText!.trim()} · Day $daysTogether'
-            .trim()
+        ? '${partnerStatusText!.trim()} · Day $daysTogether'
         : 'With $partnerName · Day $daysTogether';
 
     return GlassPanel(
@@ -886,14 +905,21 @@ class _CoupleMasthead extends StatelessWidget {
                 ),
                 Row(
                   children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
+                    if (hasStatus)
+                      Icon(
+                        _moodIconFor(partnerStatusEmoji),
+                        size: 12,
                         color: palette.pineAccent,
+                      )
+                    else
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: palette.pineAccent,
+                        ),
                       ),
-                    ),
                     const SizedBox(width: 6),
                     Flexible(
                       child: Text(
@@ -953,9 +979,7 @@ class _SelfMoodChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.jaan;
     final hasMood = statusText != null && statusText!.trim().isNotEmpty;
-    final label = hasMood
-        ? 'You: ${emoji ?? ''} ${statusText!.trim()}'.trim()
-        : 'Set your mood';
+    final label = hasMood ? 'You · ${statusText!.trim()}' : 'Set your mood';
 
     return Semantics(
       button: true,
@@ -978,14 +1002,12 @@ class _SelfMoodChip extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (!hasMood) ...[
-                  Icon(
-                    LucideIcons.smile,
-                    size: 14,
-                    color: palette.romanticAccent,
-                  ),
-                  const SizedBox(width: 6),
-                ],
+                Icon(
+                  hasMood ? _moodIconFor(emoji) : LucideIcons.smile,
+                  size: 14,
+                  color: palette.romanticAccent,
+                ),
+                const SizedBox(width: 6),
                 Text(
                   label,
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
