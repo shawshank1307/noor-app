@@ -34,14 +34,22 @@ class NoorConstants {
   /// Content & media limits.
   static const int maxCaptionLength = 60;
   static const int maxTextMessageLength = 500;
+  static const int maxDisplayNameLength = 24;
+  static const int maxStatusTextLength = 32;
+  static const int maxReplyPreviewLength = 60;
   static const int maxImageDimension = 1080;
   static const int targetMaxImageBytes = 300 * 1024;
   static const int drawingExportSize = 1080;
 
-  /// Pairing limits.
+  /// Pairing limits & deep link URI.
   static const int inviteCodeLength = 6;
   static const Duration inviteCodeTtl = Duration(hours: 24);
   static const String inviteCodeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  static const String pairDeepLinkScheme = 'noor';
+  static const String pairDeepLinkHost = 'pair';
+  static const String pairDeepLinkPrefix = 'noor://pair?code=';
+
+  static String buildPairLink(String code) => '$pairDeepLinkPrefix$code';
 
   /// Upload retry policy.
   static const int maxUploadAutoRetries = 3;

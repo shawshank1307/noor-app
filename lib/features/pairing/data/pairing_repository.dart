@@ -1,16 +1,34 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noor/app/constants.dart';
+import 'package:noor/app/preview_mode_provider.dart';
 import 'package:noor/core/errors/app_failure.dart';
 import 'package:noor/features/auth/data/auth_repository.dart';
 import 'package:noor/features/auth/domain/user_profile.dart';
 import 'package:noor/features/pairing/domain/pair_model.dart';
 import 'package:uuid/uuid.dart';
 
+final inMemoryPairingBackendProvider = Provider<InMemoryPairingBackend>((ref) {
+  final backend = InMemoryPairingBackend();
+  backend.pairs[previewPairId] = previewPairModel;
+  backend.seedUser(previewUserProfile);
+  backend.seedUser(
+    const UserProfile(
+      uid: previewPartnerId,
+      displayName: 'Her',
+      pairId: previewPairId,
+    ),
+  );
+  return backend;
+});
+
 final pairingRepositoryProvider = Provider<PairingRepository>((ref) {
   final isReady = ref.watch(firebaseReadyProvider);
-  if (!isReady) {
-    return PairingRepository(backend: InMemoryPairingBackend());
+  final inPreview = ref.watch(previewModeProvider);
+  if (!isReady || inPreview) {
+    return PairingRepository(backend: ref.watch(inMemoryPairingBackendProvider));
   }
   return PairingRepository(
     backend: FirestorePairingBackend(FirebaseFirestore.instance),
@@ -18,13 +36,20 @@ final pairingRepositoryProvider = Provider<PairingRepository>((ref) {
 });
 
 final activePairProvider = StreamProvider<PairModel?>((ref) {
-  final profile = ref.watch(currentUserProfileProvider).value;
+  final inPreview = ref.watch(previewModeProvider);
+  if (inPreview) {
+    return ref.watch(pairingRepositoryProvider).watchPair(previewPairId);
+  }
+  final isReady = ref.watch(firebaseReadyProvider);
+  final profile = isReady
+      ? ref.watch(currentUserProfileProvider).value
+      : ref.watch(localSessionProvider);
   final pairId = profile?.pairId;
   if (pairId == null || pairId.isEmpty) return Stream.value(null);
   return ref.watch(pairingRepositoryProvider).watchPair(pairId);
 });
 
-/// Storage abstraction allowing deterministic unit tests for pairing rules.
+/// Storage abstraction allowing deterministic unit tests & local preview mode.
 abstract class PairingBackend {
   Future<UserProfile?> getUser(String uid);
   Future<InviteCode?> findActiveInviteByCreator(String uid, DateTime now);
@@ -38,6 +63,17 @@ abstract class PairingBackend {
     required String newPairId,
   });
   Stream<PairModel?> watchPair(String pairId);
+  Future<void> updateMemberStatus({
+    required String pairId,
+    required String uid,
+    required String emoji,
+    required String statusText,
+  });
+  Future<void> sendNudge({
+    required String pairId,
+    required String uid,
+    required DateTime sentAt,
+  });
   Future<void> unpair(String pairId);
 }
 
@@ -68,7 +104,7 @@ class PairingRepository {
     final user = await _backend.getUser(uid);
     if (user != null && user.isPaired) {
       throw const PairingFailure(
-        'You are already paired. Unpair in Settings before creating a new code.',
+        'You are already paired. Step apart in Settings before creating a new key.',
       );
     }
 
@@ -98,23 +134,23 @@ class PairingRepository {
     return invite;
   }
 
-  /// Atomically pairs two users using a 6-character invite code.
+  /// Atomically pairs two users using a QR URI or 6-character invite code.
   /// Enforces a strict 2-user lock and rejects expired, self-owned, or used codes.
   Future<PairModel> redeemInviteCode({
     required String rawCode,
     required String partnerUid,
     required String partnerName,
   }) async {
-    final normalized = InviteCodeHelper.normalize(rawCode);
-    if (!InviteCodeHelper.isValidFormat(normalized)) {
+    final extracted = InviteCodeHelper.extractCode(rawCode);
+    if (!InviteCodeHelper.isValidFormat(extracted)) {
       throw const PairingFailure(
-        'Please enter a valid 6-character invite code.',
+        'Enter a valid 6-character key or scan a Noor QR pass.',
       );
     }
 
     try {
       return await _backend.redeemInviteTransaction(
-        code: normalized,
+        code: extracted,
         partnerUid: partnerUid,
         partnerName:
             partnerName.trim().isEmpty ? 'Partner' : partnerName.trim(),
@@ -127,6 +163,47 @@ class PairingRepository {
   }
 
   Stream<PairModel?> watchPair(String pairId) => _backend.watchPair(pairId);
+
+  Future<void> updateStatus({
+    required String pairId,
+    required String uid,
+    required String emoji,
+    required String statusText,
+  }) async {
+    final cleanEmoji = emoji.trim();
+    final cappedEmoji = cleanEmoji.length > 12
+        ? cleanEmoji.substring(0, 12)
+        : cleanEmoji;
+    final cleanText = statusText.trim();
+    final cappedText = cleanText.length > NoorConstants.maxStatusTextLength
+        ? cleanText.substring(0, NoorConstants.maxStatusTextLength)
+        : cleanText;
+    try {
+      await _backend.updateMemberStatus(
+        pairId: pairId,
+        uid: uid,
+        emoji: cappedEmoji,
+        statusText: cappedText,
+      );
+    } catch (e) {
+      throw AppFailure.from(e);
+    }
+  }
+
+  Future<void> sendNudge({
+    required String pairId,
+    required String uid,
+  }) async {
+    try {
+      await _backend.sendNudge(
+        pairId: pairId,
+        uid: uid,
+        sentAt: _clock(),
+      );
+    } catch (e) {
+      throw AppFailure.from(e);
+    }
+  }
 
   Future<void> unpair(String pairId) async {
     try {
@@ -190,25 +267,21 @@ class FirestorePairingBackend implements PairingBackend {
       final inviteSnap = await tx.get(inviteRef);
       if (!inviteSnap.exists || inviteSnap.data() == null) {
         throw const PairingFailure(
-          'Invite code not found. Double-check the 6 characters.',
+          'That key could not be found. Double-check the 6 characters.',
         );
       }
 
       final invite = InviteCode.fromMap(inviteSnap.data()!);
       if (invite.isUsed) {
-        throw const PairingFailure(
-          'This invite code has already been redeemed.',
-        );
+        throw const PairingFailure('This key has already been paired.');
       }
       if (invite.isExpiredAt(now)) {
         throw const PairingFailure(
-          'This invite code has expired. Ask your partner for a new one.',
+          'This key expired. Ask your partner to refresh their pass.',
         );
       }
       if (invite.creatorUid == partnerUid) {
-        throw const PairingFailure(
-          'You cannot pair with your own invite code.',
-        );
+        throw const PairingFailure('You cannot pair with your own key.');
       }
 
       final creatorLockRef =
@@ -222,7 +295,7 @@ class FirestorePairingBackend implements PairingBackend {
       if ((creatorPairId != null && creatorPairId.isNotEmpty) ||
           (partnerPairId != null && partnerPairId.isNotEmpty)) {
         throw const PairingFailure(
-          'One of these accounts is already paired with someone else.',
+          'One of these passes is already linked to another room.',
         );
       }
 
@@ -250,6 +323,7 @@ class FirestorePairingBackend implements PairingBackend {
         members: members,
         createdAt: now,
         isActive: true,
+        inviteCode: code,
       );
 
       final pairRef = _firestore.collection('pairs').doc(newPairId);
@@ -279,6 +353,30 @@ class FirestorePairingBackend implements PairingBackend {
   }
 
   @override
+  Future<void> updateMemberStatus({
+    required String pairId,
+    required String uid,
+    required String emoji,
+    required String statusText,
+  }) async {
+    await _firestore.collection('pairs').doc(pairId).update({
+      'members.$uid.statusEmoji': emoji,
+      'members.$uid.statusText': statusText,
+    });
+  }
+
+  @override
+  Future<void> sendNudge({
+    required String pairId,
+    required String uid,
+    required DateTime sentAt,
+  }) async {
+    await _firestore.collection('pairs').doc(pairId).update({
+      'members.$uid.lastNudgeAt': Timestamp.fromDate(sentAt),
+    });
+  }
+
+  @override
   Future<void> unpair(String pairId) async {
     final pairRef = _firestore.collection('pairs').doc(pairId);
     final pairSnap = await pairRef.get();
@@ -303,11 +401,12 @@ class FirestorePairingBackend implements PairingBackend {
   }
 }
 
-/// Pure in-memory backend for unit tests (and unconfigured Firebase fallback).
+/// Reactive in-memory backend for unit tests & offline/local interactive pairing.
 class InMemoryPairingBackend implements PairingBackend {
   final Map<String, UserProfile> users = {};
   final Map<String, InviteCode> invites = {};
   final Map<String, PairModel> pairs = {};
+  final StreamController<void> _changes = StreamController<void>.broadcast();
 
   void seedUser(UserProfile user) {
     users[user.uid] = user;
@@ -347,26 +446,26 @@ class InMemoryPairingBackend implements PairingBackend {
     final invite = invites[code];
     if (invite == null) {
       throw const PairingFailure(
-        'Invite code not found. Double-check the 6 characters.',
+        'That key could not be found. Double-check the 6 characters.',
       );
     }
     if (invite.isUsed) {
-      throw const PairingFailure('This invite code has already been redeemed.');
+      throw const PairingFailure('This key has already been paired.');
     }
     if (invite.isExpiredAt(now)) {
       throw const PairingFailure(
-        'This invite code has expired. Ask your partner for a new one.',
+        'This key expired. Ask your partner to refresh their pass.',
       );
     }
     if (invite.creatorUid == partnerUid) {
-      throw const PairingFailure('You cannot pair with your own invite code.');
+      throw const PairingFailure('You cannot pair with your own key.');
     }
 
     final creator = users[invite.creatorUid];
     final partner = users[partnerUid];
     if ((creator?.isPaired ?? false) || (partner?.isPaired ?? false)) {
       throw const PairingFailure(
-        'One of these accounts is already paired with someone else.',
+        'One of these passes is already linked to another room.',
       );
     }
 
@@ -385,6 +484,7 @@ class InMemoryPairingBackend implements PairingBackend {
       },
       createdAt: now,
       isActive: true,
+      inviteCode: code,
     );
 
     pairs[newPairId] = pair;
@@ -405,11 +505,67 @@ class InMemoryPairingBackend implements PairingBackend {
             UserProfile(uid: partnerUid, displayName: partnerName))
         .copyWith(pairId: newPairId);
 
+    _changes.add(null);
     return pair;
   }
 
   @override
-  Stream<PairModel?> watchPair(String pairId) => Stream.value(pairs[pairId]);
+  Stream<PairModel?> watchPair(String pairId) async* {
+    yield pairs[pairId];
+    await for (final _ in _changes.stream) {
+      yield pairs[pairId];
+    }
+  }
+
+  @override
+  Future<void> updateMemberStatus({
+    required String pairId,
+    required String uid,
+    required String emoji,
+    required String statusText,
+  }) async {
+    final pair = pairs[pairId];
+    if (pair == null) return;
+    final member = pair.members[uid];
+    if (member == null) return;
+
+    final nextMembers = Map<String, PairMemberInfo>.from(pair.members);
+    nextMembers[uid] = member.copyWith(
+      statusEmoji: emoji,
+      statusText: statusText,
+    );
+    pairs[pairId] = PairModel(
+      id: pair.id,
+      memberUids: pair.memberUids,
+      members: nextMembers,
+      createdAt: pair.createdAt,
+      isActive: pair.isActive,
+    );
+    _changes.add(null);
+  }
+
+  @override
+  Future<void> sendNudge({
+    required String pairId,
+    required String uid,
+    required DateTime sentAt,
+  }) async {
+    final pair = pairs[pairId];
+    if (pair == null) return;
+    final member = pair.members[uid];
+    if (member == null) return;
+
+    final nextMembers = Map<String, PairMemberInfo>.from(pair.members);
+    nextMembers[uid] = member.copyWith(lastNudgeAt: sentAt);
+    pairs[pairId] = PairModel(
+      id: pair.id,
+      memberUids: pair.memberUids,
+      members: nextMembers,
+      createdAt: pair.createdAt,
+      isActive: pair.isActive,
+    );
+    _changes.add(null);
+  }
 
   @override
   Future<void> unpair(String pairId) async {
@@ -428,5 +584,6 @@ class InMemoryPairingBackend implements PairingBackend {
         users[uid] = user.copyWith(clearPairId: true);
       }
     }
+    _changes.add(null);
   }
 }

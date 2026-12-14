@@ -11,7 +11,7 @@ class GoldButton extends StatelessWidget {
     this.icon,
     this.isLoading = false,
     this.height = 52,
-    this.borderRadius = 24,
+    this.borderRadius = 999,
   });
 
   final String label;
@@ -41,17 +41,20 @@ class GoldButton extends StatelessWidget {
                 ? palette.ctaGradient
                 : LinearGradient(
                     colors: [
+                      palette.textPrimary.withValues(alpha: 0.10),
                       palette.textPrimary.withValues(alpha: 0.08),
-                      palette.textPrimary.withValues(alpha: 0.06),
                     ],
                   ),
             borderRadius: BorderRadius.circular(borderRadius),
             boxShadow: enabled
                 ? [
                     BoxShadow(
-                      color: palette.romanticAccent.withValues(alpha: 0.24),
-                      blurRadius: 16,
-                      offset: const Offset(0, 7),
+                      color: (palette.isDark
+                              ? palette.shadowColor
+                              : palette.romanticAccent)
+                          .withValues(alpha: palette.isDark ? 0.42 : 0.22),
+                      blurRadius: 14,
+                      offset: const Offset(0, 6),
                     ),
                   ]
                 : null,
@@ -123,7 +126,7 @@ class GoldButton extends StatelessWidget {
   }
 }
 
-/// Secondary light porcelain/frosted glass button with soft neumorphic shadow.
+/// Secondary tactile paper button with crisp mineral-ink outline and >= 48dp target.
 class GlassOutlineButton extends StatelessWidget {
   const GlassOutlineButton({
     super.key,
@@ -132,7 +135,7 @@ class GlassOutlineButton extends StatelessWidget {
     this.icon,
     this.isLoading = false,
     this.height = 50,
-    this.borderRadius = 24,
+    this.borderRadius = 999,
   });
 
   final String label;
@@ -158,18 +161,18 @@ class GlassOutlineButton extends StatelessWidget {
         ),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: palette.receivedBubble,
+            color: palette.glassTint,
             borderRadius: BorderRadius.circular(borderRadius),
+            border: Border.all(
+              color: palette.outline.withValues(alpha: 0.36),
+              width: 1,
+            ),
             boxShadow: [
               BoxShadow(
-                color: palette.shadowColor.withValues(alpha: 0.08),
-                blurRadius: 14,
+                color: palette.shadowColor
+                    .withValues(alpha: palette.isDark ? 0.25 : 0.05),
+                blurRadius: 12,
                 offset: const Offset(0, 4),
-              ),
-              BoxShadow(
-                color: Colors.white.withValues(alpha: 0.85),
-                blurRadius: 6,
-                offset: const Offset(0, -2),
               ),
             ],
           ),
@@ -227,7 +230,7 @@ class GlassOutlineButton extends StatelessWidget {
   }
 }
 
-/// Accessible icon button guaranteeing >= 44x44pt hit area with soft embossed fill.
+/// Accessible icon button guaranteeing >= 44dp hit area with crisp tactile fill.
 class GlassIconButton extends StatelessWidget {
   const GlassIconButton({
     super.key,
@@ -264,12 +267,17 @@ class GlassIconButton extends StatelessWidget {
           height: effectiveSize,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: backgroundColor ?? Colors.white.withValues(alpha: 0.85),
+            color: backgroundColor ?? palette.glassTint,
+            border: Border.all(
+              color: palette.outline.withValues(alpha: 0.26),
+              width: 1,
+            ),
             boxShadow: [
               BoxShadow(
-                color: palette.shadowColor.withValues(alpha: 0.08),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
+                color: palette.shadowColor
+                    .withValues(alpha: palette.isDark ? 0.28 : 0.06),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
               ),
             ],
           ),

@@ -62,6 +62,20 @@ object WidgetThemePalette {
                 textSecondary = Color(0xFF62554B),
                 timePillBg = Color(0x94241B14),
             )
+            "wada_candlelight_night" -> WidgetThemeColors(
+                id = "wada_candlelight_night",
+                bgTopArgb = 0xFF191412.toInt(),
+                bgBottomArgb = 0xFF120E0D.toInt(),
+                bgTop = Color(0xFF191412),
+                bgBottom = Color(0xFF120E0D),
+                receivedBubble = Color(0xFF2A221F),
+                sentBubble = Color(0xFF9E3746),
+                accentGold = Color(0xFFD99B52),
+                highlightRed = Color(0xFFD96B78),
+                textPrimary = Color(0xFFF5EDE3),
+                textSecondary = Color(0xFFC2B3A6),
+                timePillBg = Color(0xB80E0A09),
+            )
             else -> WidgetThemeColors(
                 id = "wada_pompeian_ivory",
                 bgTopArgb = 0xFFFCF9F2.toInt(),

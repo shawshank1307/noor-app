@@ -107,9 +107,13 @@ class _MomentDetailScreenState extends ConsumerState<MomentDetailScreen> {
   Widget build(BuildContext context) {
     final palette = context.jaan;
     final inPreview = ref.watch(previewModeProvider);
+    final isReady = ref.watch(firebaseReadyProvider);
+    final localProfile = ref.watch(localSessionProvider);
     final myUid = inPreview
         ? previewUserId
-        : (ref.watch(authStateProvider).value?.uid ?? '');
+        : isReady
+            ? (ref.watch(authStateProvider).value?.uid ?? '')
+            : (localProfile?.uid ?? previewUserId);
     final moments = ref.watch(momentsStreamProvider).value ?? const [];
     final liveMoment = moments.cast<MomentModel?>().firstWhere(
           (m) => m?.id == widget.moment.id,
@@ -235,7 +239,7 @@ class _MomentDetailScreenState extends ConsumerState<MomentDetailScreen> {
                             : palette.romanticAccent,
                         backgroundColor: isLiked
                             ? palette.romanticAccent
-                            : Colors.white.withValues(alpha: 0.85),
+                            : palette.glassTint,
                         onPressed: () => _toggleHeart(liveMoment, myUid),
                       ),
                     ],

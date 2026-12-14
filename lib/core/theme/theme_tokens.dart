@@ -1,32 +1,38 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Authentic light themes built directly from `mattdesl/dictionary-of-colour-combinations`
-/// (Sanzo Wada's A Dictionary of Color Combinations).
+/// Authentic palettes built directly from `mattdesl/dictionary-of-colour-combinations`
+/// (Sanzo Wada's A Dictionary of Color Combinations) + Candlelight Night.
 /// Stored verbatim in SharedPreferences / AppGroup so native widgets stay synced.
 enum JaanThemeId {
   christmasPremium(
     id: 'wada_pompeian_ivory',
     label: 'Pompeian & Ivory',
-    subtitle: 'Wada Combo #311 & #262 · Light Ivory Buff, Cossack Green & Pompeian Red',
+    subtitle: 'Ivory Buff, Cossack Green & Pompeian Red · Warm paper',
     supportsSnow: true,
   ),
   evergreenLight(
     id: 'wada_diamine_naples',
     label: 'Diamine & Naples',
-    subtitle: 'Wada Combo #251 & #325 · Soft Cream, Diamine Pine & Wada Red',
+    subtitle: 'Soft Cream, Diamine Pine & Wada Red · Linen leaf',
     supportsSnow: true,
   ),
   rose(
     id: 'wada_vandyke_turquoise',
     label: 'Vandyke & Turquoise',
-    subtitle: 'Wada Combo #147 · Mist Turquoise, Spinel Rose & Vandyke Red',
+    subtitle: 'Mist Turquoise, Spinel Rose & Vandyke Red · Cool mist',
     supportsSnow: false,
   ),
   antwerpSand(
     id: 'wada_brick_sulpher',
     label: 'Brick & Sulpher',
-    subtitle: 'Wada Combo #246 & #137 · Sulpher Linen, Pistachio & Brick Red',
+    subtitle: 'Sulpher Linen, Deep Pine & Brick Red · Sunlit ochre',
     supportsSnow: false,
+  ),
+  candlelightNight(
+    id: 'wada_candlelight_night',
+    label: 'Candlelight Night',
+    subtitle: 'Evening Espresso, Wax Seal & Antique Gold · Warm dark',
+    supportsSnow: true,
   );
 
   const JaanThemeId({
@@ -49,15 +55,17 @@ enum JaanThemeId {
   }
 }
 
-/// Complete light-mode Sanzo Wada + Liquid Glass palette passed via [ThemeData.extensions].
+/// Complete 60-30-10 Sanzo Wada palette passed via [ThemeData.extensions].
 @immutable
 class JaanPalette extends ThemeExtension<JaanPalette> {
   const JaanPalette({
     required this.themeId,
+    required this.brightness,
     required this.bgTop,
     required this.bgBottom,
     required this.glassTint,
     required this.glassBorder,
+    required this.outline,
     required this.accentStart,
     required this.accentEnd,
     required this.onAccent,
@@ -76,10 +84,12 @@ class JaanPalette extends ThemeExtension<JaanPalette> {
   });
 
   final JaanThemeId themeId;
+  final Brightness brightness;
   final Color bgTop;
   final Color bgBottom;
   final Color glassTint;
   final Color glassBorder;
+  final Color outline;
   final Color accentStart;
   final Color accentEnd;
   final Color onAccent;
@@ -103,6 +113,8 @@ class JaanPalette extends ThemeExtension<JaanPalette> {
   final Color pillBackground;
   final Color canvasBackdrop;
 
+  bool get isDark => brightness == Brightness.dark;
+
   LinearGradient get backgroundGradient => LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
@@ -112,7 +124,9 @@ class JaanPalette extends ThemeExtension<JaanPalette> {
   LinearGradient get ctaGradient => LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [romanticAccent, romanticDeep],
+        colors: isDark
+            ? [sentBubble, romanticDeep]
+            : [romanticAccent, romanticDeep],
       );
 
   LinearGradient get goldGradient => LinearGradient(
@@ -123,9 +137,9 @@ class JaanPalette extends ThemeExtension<JaanPalette> {
 
   /// Curated 8-color drawing palette taken verbatim from Sanzo Wada combinations.
   List<Color> get drawingColors => [
-        romanticAccent, // Pompeian / Wada Highlight Red
-        textPrimary, // Deep Slate Ink
-        accentEnd, // Yellow Ocher (#E2B540)
+        romanticAccent, // Signature Wada Red
+        textPrimary, // Deep Ink (adapts for light/dark themes)
+        accentEnd, // Yellow Ocher / Antique Gold
         pineAccent, // Cossack / Diamine Green
         const Color(0xFFF27291), // Spinel Red (Wada #147)
         const Color(0xFF0093A5), // Cerulean Blue (Wada #264)
@@ -137,16 +151,16 @@ class JaanPalette extends ThemeExtension<JaanPalette> {
     JaanThemeId id, {
     Brightness platformBrightness = Brightness.light,
   }) {
-    final glassAlpha = platformBrightness == Brightness.dark ? 0.74 : 0.80;
-
     return switch (id) {
       // Wada Combos #311, #262 & #325: Ivory Buff + Yellow Ocher + Cossack Green + Pompeian Red
       JaanThemeId.christmasPremium => JaanPalette(
           themeId: id,
+          brightness: Brightness.light,
           bgTop: const Color(0xFFFCF9F2),
           bgBottom: const Color(0xFFF3ECE0),
-          glassTint: const Color(0xFFFFFFFF).withValues(alpha: glassAlpha),
-          glassBorder: const Color(0xFFEBD3A2).withValues(alpha: 0.78),
+          glassTint: const Color(0xFFFFFDF9),
+          glassBorder: const Color(0xFFDDCBB1),
+          outline: const Color(0xFF8F8277),
           accentStart: const Color(0xFFEBD3A2), // Ivory Buff
           accentEnd: const Color(0xFFE2B540), // Yellow Ocher
           onAccent: const Color(0xFF231A0B),
@@ -160,20 +174,22 @@ class JaanPalette extends ThemeExtension<JaanPalette> {
           receivedBubble: const Color(0xFFFFFFFF),
           onReceivedBubble: const Color(0xFF1F1918),
           shadowColor: const Color(0xFF3E3024),
-          pillBackground: const Color(0xFF1B1513).withValues(alpha: 0.58),
+          pillBackground: const Color(0xFF1B1513).withValues(alpha: 0.62),
           canvasBackdrop: const Color(0xFFFFFDF9),
         ),
       // Wada Combos #251 & #325: Naples Cream + Diamine Green + Yellow Ocher + Wada Red
       JaanThemeId.evergreenLight => JaanPalette(
           themeId: id,
+          brightness: Brightness.light,
           bgTop: const Color(0xFFF6F8F3),
           bgBottom: const Color(0xFFEAEEE6),
-          glassTint: const Color(0xFFFFFFFF).withValues(alpha: glassAlpha),
-          glassBorder: const Color(0xFFEBD3A2).withValues(alpha: 0.72),
+          glassTint: const Color(0xFFFCFDF9),
+          glassBorder: const Color(0xFFD6DEC9),
+          outline: const Color(0xFF7F8E87),
           accentStart: const Color(0xFFFBE6A0), // Naples Yellow
           accentEnd: const Color(0xFFE2B540), // Yellow Ocher
           onAccent: const Color(0xFF1C170C),
-          textPrimary: const Color(0xFF1A2622), // Deep Slate Olive tint
+          textPrimary: const Color(0xFF1A2622),
           textSecondary: const Color(0xFF4C5E57),
           romanticAccent: const Color(0xFFA72144), // Red (Combo #251)
           romanticDeep: const Color(0xFF841835),
@@ -183,16 +199,18 @@ class JaanPalette extends ThemeExtension<JaanPalette> {
           receivedBubble: const Color(0xFFFFFFFF),
           onReceivedBubble: const Color(0xFF1A2622),
           shadowColor: const Color(0xFF1F3029),
-          pillBackground: const Color(0xFF14211C).withValues(alpha: 0.58),
+          pillBackground: const Color(0xFF14211C).withValues(alpha: 0.62),
           canvasBackdrop: const Color(0xFFFAFBF8),
         ),
       // Wada Combo #147: Turquoise Green + Spinel Red + Vandyke Red
       JaanThemeId.rose => JaanPalette(
           themeId: id,
+          brightness: Brightness.light,
           bgTop: const Color(0xFFF4FAF7),
           bgBottom: const Color(0xFFE7F2EC),
-          glassTint: const Color(0xFFFFFFFF).withValues(alpha: glassAlpha),
-          glassBorder: const Color(0xFFB5DECC).withValues(alpha: 0.85),
+          glassTint: const Color(0xFFFAFEFC),
+          glassBorder: const Color(0xFFB5DECC),
+          outline: const Color(0xFF857D7F),
           accentStart: const Color(0xFFB5DECC), // Turquoise Green
           accentEnd: const Color(0xFFF27291), // Spinel Red
           onAccent: const Color(0xFF1D1316),
@@ -200,22 +218,24 @@ class JaanPalette extends ThemeExtension<JaanPalette> {
           textSecondary: const Color(0xFF5A4B4E),
           romanticAccent: const Color(0xFF82241F), // Vandyke Red (Combo #147)
           romanticDeep: const Color(0xFF661A16),
-          pineAccent: const Color(0xFF648F7B), // Pistachio Green
+          pineAccent: const Color(0xFF3F6C58), // Deepened Pistachio Green (AA)
           sentBubble: const Color(0xFF82241F),
           onSentBubble: const Color(0xFFFFFFFF),
           receivedBubble: const Color(0xFFFFFFFF),
           onReceivedBubble: const Color(0xFF23181A),
           shadowColor: const Color(0xFF2A2624),
-          pillBackground: const Color(0xFF211819).withValues(alpha: 0.58),
+          pillBackground: const Color(0xFF211819).withValues(alpha: 0.62),
           canvasBackdrop: const Color(0xFFFBFEFC),
         ),
-      // Wada Combos #246 & #137: Sulpher Yellow + Cinnamon Buff + Pistachio + Brick Red
+      // Wada Combos #246 & #137: Sulpher Yellow + Cinnamon Buff + Deep Pine + Brick Red
       JaanThemeId.antwerpSand => JaanPalette(
           themeId: id,
+          brightness: Brightness.light,
           bgTop: const Color(0xFFFCF9EE),
           bgBottom: const Color(0xFFF4EEDC),
-          glassTint: const Color(0xFFFFFFFF).withValues(alpha: glassAlpha),
-          glassBorder: const Color(0xFFFDC57E).withValues(alpha: 0.65),
+          glassTint: const Color(0xFFFFFDF7),
+          glassBorder: const Color(0xFFE7CFB0),
+          outline: const Color(0xFF908174),
           accentStart: const Color(0xFFF5ECC2), // Sulpher Yellow
           accentEnd: const Color(0xFFFDC57E), // Cinnamon Buff
           onAccent: const Color(0xFF241B11),
@@ -223,14 +243,39 @@ class JaanPalette extends ThemeExtension<JaanPalette> {
           textSecondary: const Color(0xFF62554B),
           romanticAccent: const Color(0xFFA84222), // Brick Red (Combo #246)
           romanticDeep: const Color(0xFF873319),
-          pineAccent: const Color(0xFF648F7B), // Pistachio Green (Combo #137)
+          pineAccent: const Color(0xFF3F6C58), // Deepened Pistachio Green (AA)
           sentBubble: const Color(0xFFA84222),
           onSentBubble: const Color(0xFFFFFFFF),
           receivedBubble: const Color(0xFFFFFFFF),
           onReceivedBubble: const Color(0xFF261D17),
           shadowColor: const Color(0xFF3A2D21),
-          pillBackground: const Color(0xFF241B14).withValues(alpha: 0.58),
+          pillBackground: const Color(0xFF241B14).withValues(alpha: 0.62),
           canvasBackdrop: const Color(0xFFFFFDF7),
+        ),
+      // Warm Evening Espresso, Wax Seal & Antique Gold (WCAG AA dark)
+      JaanThemeId.candlelightNight => JaanPalette(
+          themeId: id,
+          brightness: Brightness.dark,
+          bgTop: const Color(0xFF191412),
+          bgBottom: const Color(0xFF120E0D),
+          glassTint: const Color(0xFF241D1A),
+          glassBorder: const Color(0xFFF0C987).withValues(alpha: 0.24),
+          outline: const Color(0xFF7C6B62),
+          accentStart: const Color(0xFFF0C987), // Warm Candle Gold
+          accentEnd: const Color(0xFFD99B52), // Antique Amber
+          onAccent: const Color(0xFF1A130D),
+          textPrimary: const Color(0xFFF5EDE3),
+          textSecondary: const Color(0xFFC2B3A6),
+          romanticAccent: const Color(0xFFD96B78), // Soft Rose Seal (5.0:1 on dark)
+          romanticDeep: const Color(0xFF7E2835),
+          pineAccent: const Color(0xFF7DB08E), // Soft Sage
+          sentBubble: const Color(0xFF9E3746),
+          onSentBubble: const Color(0xFFFFF8F5),
+          receivedBubble: const Color(0xFF2A221F),
+          onReceivedBubble: const Color(0xFFF5EDE3),
+          shadowColor: const Color(0xFF090605),
+          pillBackground: const Color(0xFF0E0A09).withValues(alpha: 0.72),
+          canvasBackdrop: const Color(0xFF1E1815),
         ),
     };
   }
@@ -238,10 +283,12 @@ class JaanPalette extends ThemeExtension<JaanPalette> {
   @override
   JaanPalette copyWith({
     JaanThemeId? themeId,
+    Brightness? brightness,
     Color? bgTop,
     Color? bgBottom,
     Color? glassTint,
     Color? glassBorder,
+    Color? outline,
     Color? accentStart,
     Color? accentEnd,
     Color? onAccent,
@@ -260,10 +307,12 @@ class JaanPalette extends ThemeExtension<JaanPalette> {
   }) {
     return JaanPalette(
       themeId: themeId ?? this.themeId,
+      brightness: brightness ?? this.brightness,
       bgTop: bgTop ?? this.bgTop,
       bgBottom: bgBottom ?? this.bgBottom,
       glassTint: glassTint ?? this.glassTint,
       glassBorder: glassBorder ?? this.glassBorder,
+      outline: outline ?? this.outline,
       accentStart: accentStart ?? this.accentStart,
       accentEnd: accentEnd ?? this.accentEnd,
       onAccent: onAccent ?? this.onAccent,
@@ -287,10 +336,12 @@ class JaanPalette extends ThemeExtension<JaanPalette> {
     if (other is! JaanPalette) return this;
     return JaanPalette(
       themeId: t < 0.5 ? themeId : other.themeId,
+      brightness: t < 0.5 ? brightness : other.brightness,
       bgTop: Color.lerp(bgTop, other.bgTop, t)!,
       bgBottom: Color.lerp(bgBottom, other.bgBottom, t)!,
       glassTint: Color.lerp(glassTint, other.glassTint, t)!,
       glassBorder: Color.lerp(glassBorder, other.glassBorder, t)!,
+      outline: Color.lerp(outline, other.outline, t)!,
       accentStart: Color.lerp(accentStart, other.accentStart, t)!,
       accentEnd: Color.lerp(accentEnd, other.accentEnd, t)!,
       onAccent: Color.lerp(onAccent, other.onAccent, t)!,

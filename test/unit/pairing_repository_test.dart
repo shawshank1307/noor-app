@@ -25,6 +25,19 @@ void main() {
       expect(InviteCodeHelper.isValidFormat('ABC'), isFalse);
       expect(InviteCodeHelper.isValidFormat('O01IAB'), isFalse);
     });
+
+    test('extracts valid 6-char keys from noor://pair QR deep links & raw text',
+        () {
+      expect(InviteCodeHelper.extractCode('noor://pair?code=K8P2WR'), 'K8P2WR');
+      expect(
+        InviteCodeHelper.extractCode('https://noor.app/pair?code=k8p-2wr'),
+        'K8P2WR',
+      );
+      expect(InviteCodeHelper.extractCode('Join with key: k8p 2wr'), 'K8P2WR');
+      expect(InviteCodeHelper.extractCode('https://evil.example/K8P2WR'), '');
+      expect(InviteCodeHelper.extractCode('not-a-noor-qr'), '');
+      expect(InviteCodeHelper.extractCode('noor://pair?code=O01IAB'), '');
+    });
   });
 
   group('PairingRepository', () {
@@ -169,6 +182,35 @@ void main() {
       await repo.unpair('pair-123');
       expect((await backend.getUser('user-a'))?.isPaired, isFalse);
       expect((await backend.getUser('user-b'))?.isPaired, isFalse);
+    });
+
+    test('updates member mood status, records nudge timestamp, and computes days together',
+        () async {
+      final invite = await repo.generateInviteCode(
+        uid: 'user-a',
+        displayName: 'Shashank',
+      );
+      final pair = await repo.redeemInviteCode(
+        rawCode: 'noor://pair?code=${invite.code}',
+        partnerUid: 'user-b',
+        partnerName: 'Her',
+      );
+
+      expect(pair.daysTogether(now), 1);
+      expect(pair.daysTogether(now.add(const Duration(days: 6))), 7);
+
+      await repo.updateStatus(
+        pairId: pair.id,
+        uid: 'user-a',
+        emoji: '🤍',
+        statusText: 'Missing you',
+      );
+      await repo.sendNudge(pairId: pair.id, uid: 'user-b');
+
+      final updated = await backend.watchPair(pair.id).first;
+      expect(updated?.meFor('user-a')?.statusEmoji, '🤍');
+      expect(updated?.meFor('user-a')?.statusText, 'Missing you');
+      expect(updated?.meFor('user-b')?.lastNudgeAt, now);
     });
   });
 }

@@ -2,9 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 
-/// Typed domain failure with user-friendly messaging.
+/// Typed domain failure with calm, human-crafted messaging.
 sealed class AppFailure implements Exception {
   const AppFailure(this.message, {this.cause});
 
@@ -19,24 +18,9 @@ sealed class AppFailure implements Exception {
 
     if (error is SocketException || error is TimeoutException) {
       return NetworkFailure(
-        'Connection looks weak right now. Please check your internet and try again.',
+        'Connection dipped. Check Wi-Fi or data and try again.',
         cause: error,
       );
-    }
-
-    if (error is GoogleSignInException) {
-      return switch (error.code) {
-        GoogleSignInExceptionCode.canceled => const AuthFailure(
-            'Google sign-in was cancelled.',
-          ),
-        GoogleSignInExceptionCode.interrupted => const AuthFailure(
-            'Sign-in was interrupted. Please try again.',
-          ),
-        _ => AuthFailure(
-            'Unable to sign in with Google right now. Please try again.',
-            cause: error,
-          ),
-      };
     }
 
     if (error is FirebaseAuthException) {
@@ -44,45 +28,40 @@ sealed class AppFailure implements Exception {
     }
 
     if (error is FirebaseException) {
-      if (error.code == 'unavailable' || error.code == 'network-request-failed') {
+      if (error.code == 'unavailable' ||
+          error.code == 'network-request-failed') {
         return NetworkFailure(
-          'Unable to reach Jaan servers. Your action will retry when online.',
+          "Can't reach Noor right now. We'll send this once you're back.",
           cause: error,
         );
       }
       if (error.code == 'permission-denied') {
         return const PairingFailure(
-          'You do not have permission for this pair.',
+          'This room is locked to the two of you.',
         );
       }
       return StorageFailure(
-        error.message ?? 'Something went wrong while syncing with Firebase.',
+        error.message ?? "Couldn't save that just now. Try once more.",
         cause: error,
       );
     }
 
     return UnknownFailure(
-      'Something unexpected happened. Please try again.',
+      'Something quiet went sideways. Try again in a moment.',
       cause: error,
     );
   }
 
   static String _mapFirebaseAuthCode(String code) {
     return switch (code) {
-      'invalid-phone-number' =>
-        'Please enter a valid phone number with country code (e.g. +91...).',
-      'invalid-verification-code' =>
-        'That verification code does not match. Please double-check and try again.',
-      'session-expired' =>
-        'This verification code has expired. Request a fresh one.',
       'too-many-requests' =>
-        'Too many attempts right now. Please wait a minute before trying again.',
+        'Too many attempts right now. Wait a quiet minute and try again.',
       'network-request-failed' =>
-        'Network error during sign-in. Check your connection and try again.',
-      'user-disabled' => 'This account has been disabled.',
-      'account-exists-with-different-credential' =>
-        'An account already exists with a different sign-in method.',
-      _ => 'Sign-in could not be completed. Please try again.',
+        'Connection dipped. Check Wi-Fi or data and try again.',
+      'operation-not-allowed' =>
+        'Anonymous access needs to be turned on in Firebase Authentication.',
+      'user-disabled' => 'This session has been paused.',
+      _ => "Couldn't let you in just now. Try again in a moment.",
     };
   }
 }

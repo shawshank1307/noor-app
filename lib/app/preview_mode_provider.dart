@@ -17,6 +17,7 @@ final previewModeProvider = NotifierProvider<PreviewModeNotifier, bool>(
   PreviewModeNotifier.new,
 );
 
+const localUserId = 'local-you';
 const previewUserId = 'preview-you';
 const previewPartnerId = 'preview-partner';
 const previewPairId = 'preview-pair';
@@ -27,18 +28,34 @@ const previewUserProfile = UserProfile(
   pairId: previewPairId,
 );
 
-final previewPairModel = PairModel(
-  id: previewPairId,
-  memberUids: const [previewUserId, previewPartnerId],
-  members: const {
-    previewUserId: PairMemberInfo(uid: previewUserId, displayName: 'You'),
-    previewPartnerId: PairMemberInfo(
-      uid: previewPartnerId,
-      displayName: 'Her',
-    ),
-  },
-  createdAt: DateTime(2026, 12, 1),
-);
+PairModel buildPreviewPairModel({
+  String myName = 'You',
+  String partnerName = 'Her',
+}) {
+  final now = DateTime.now();
+  return PairModel(
+    id: previewPairId,
+    memberUids: const [previewUserId, previewPartnerId],
+    members: {
+      previewUserId: PairMemberInfo(
+        uid: previewUserId,
+        displayName: myName.trim().isEmpty ? 'You' : myName.trim(),
+        statusEmoji: '☕',
+        statusText: 'Calm',
+      ),
+      previewPartnerId: PairMemberInfo(
+        uid: previewPartnerId,
+        displayName: partnerName.trim().isEmpty ? 'Her' : partnerName.trim(),
+        statusEmoji: '🤍',
+        statusText: 'Missing you',
+        lastNudgeAt: now.subtract(const Duration(minutes: 12)),
+      ),
+    },
+    createdAt: now.subtract(const Duration(days: 42)),
+  );
+}
+
+final previewPairModel = buildPreviewPairModel();
 
 List<MomentModel> buildInitialPreviewMoments() {
   final now = DateTime.now();
@@ -63,6 +80,8 @@ List<MomentModel> buildInitialPreviewMoments() {
       caption: 'Be right there in 10 minutes',
       type: MomentType.text,
       createdAt: now.subtract(const Duration(minutes: 7)),
+      replyToMomentId: 'demo-1',
+      replyPreview: 'Just finished putting up the lights!',
     ),
     MomentModel(
       id: 'demo-2',
@@ -82,7 +101,7 @@ List<MomentModel> buildInitialPreviewMoments() {
       imageUrl: '',
       caption: 'Just finished putting up the lights!',
       type: MomentType.text,
-      createdAt: now.subtract(const Duration(minutes: 15)),
+      createdAt: now.subtract(const Duration(days: 1, minutes: 15)),
     ),
   ];
 }

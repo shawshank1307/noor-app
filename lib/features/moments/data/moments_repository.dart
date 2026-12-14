@@ -16,7 +16,7 @@ import 'package:noor/features/settings/settings_controller.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
-final _previewBackendProvider = Provider<InMemoryMomentsBackend>((ref) {
+final previewBackendProvider = Provider<InMemoryMomentsBackend>((ref) {
   final backend = InMemoryMomentsBackend();
   backend.seedMoments(previewPairId, buildInitialPreviewMoments());
   return backend;
@@ -26,7 +26,7 @@ final momentsRepositoryProvider = Provider<MomentsRepository>((ref) {
   final isReady = ref.watch(firebaseReadyProvider);
   final inPreview = ref.watch(previewModeProvider);
   if (!isReady || inPreview) {
-    return MomentsRepository(backend: ref.watch(_previewBackendProvider));
+    return MomentsRepository(backend: ref.watch(previewBackendProvider));
   }
   return MomentsRepository(
     backend: FirestoreMomentsBackend(
@@ -125,6 +125,8 @@ class MomentsRepository {
     required String senderName,
     required String text,
     String? themeId,
+    String? replyToMomentId,
+    String? replyPreview,
   }) async {
     final clean = sanitizeTextMessage(text);
     if (clean.isEmpty) {
@@ -141,6 +143,8 @@ class MomentsRepository {
       createdAt: _clock(),
       likedBy: const [],
       themeId: themeId,
+      replyToMomentId: replyToMomentId,
+      replyPreview: replyPreview,
     );
     try {
       await _backend.saveMoment(moment);
@@ -160,6 +164,8 @@ class MomentsRepository {
     required String caption,
     required MomentType type,
     String? themeId,
+    String? replyToMomentId,
+    String? replyPreview,
     int maxRetries = NoorConstants.maxUploadAutoRetries,
     void Function(UploadStatus status, double progress, int attempt)? onStatus,
   }) async {
@@ -204,6 +210,8 @@ class MomentsRepository {
           createdAt: _clock(),
           likedBy: const [],
           themeId: themeId,
+          replyToMomentId: replyToMomentId,
+          replyPreview: replyPreview,
         );
         await _backend.saveMoment(moment);
         onStatus?.call(UploadStatus.succeeded, 1.0, attempt);
@@ -360,6 +368,8 @@ class PendingUploadRequest {
     required this.caption,
     required this.type,
     required this.themeId,
+    this.replyToMomentId,
+    this.replyPreview,
   });
 
   final String localId;
@@ -370,6 +380,8 @@ class PendingUploadRequest {
   final String caption;
   final MomentType type;
   final String themeId;
+  final String? replyToMomentId;
+  final String? replyPreview;
 }
 
 class MomentUploadNotifier extends Notifier<PendingMomentUpload?> {
@@ -385,6 +397,8 @@ class MomentUploadNotifier extends Notifier<PendingMomentUpload?> {
     required Uint8List rawBytes,
     required String caption,
     required MomentType type,
+    String? replyToMomentId,
+    String? replyPreview,
   }) async {
     final themeId = ref.read(settingsControllerProvider).themeId.id;
     final request = PendingUploadRequest(
@@ -396,6 +410,8 @@ class MomentUploadNotifier extends Notifier<PendingMomentUpload?> {
       caption: caption,
       type: type,
       themeId: themeId,
+      replyToMomentId: replyToMomentId,
+      replyPreview: replyPreview,
     );
     _lastRequest = request;
     return _execute(request);
@@ -435,6 +451,8 @@ class MomentUploadNotifier extends Notifier<PendingMomentUpload?> {
             caption: req.caption,
             type: req.type,
             themeId: req.themeId,
+            replyToMomentId: req.replyToMomentId,
+            replyPreview: req.replyPreview,
             onStatus: (status, progress, attempt) {
               state = state?.copyWith(
                 status: status,

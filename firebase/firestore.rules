@@ -1,6 +1,74 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {uid} (Firebase Anonymous Auth UID)
+    // Fields:
+    //   - uid: string (required, immutable, == {uid})
+    //   - displayName: string (required, 1..40 chars)
+    //   - photoUrl: string | null (optional, <= 1024 chars)
+    //   - pairId: string | null (optional, <= 128 chars; only modified via pair/unpair flows)
+    //   - fcmToken: string | null (optional, <= 512 chars)
+    //   - platform: string | null (optional, 'ios' | 'android')
+    //   - createdAt: timestamp | null (optional, immutable once set)
+    //
+    // Collection: pairLocks
+    // Document ID: {uid}
+    // Fields:
+    //   - pairId: string | null (required, <= 128 chars if string; non-PII concurrency lock)
+    //
+    // Collection: invites
+    // Document ID: {code} (6-character uppercase invite code)
+    // Fields:
+    //   - code: string (required, immutable, == {code}, 6 chars)
+    //   - creatorUid: string (required, immutable, == request.auth.uid on create)
+    //   - creatorName: string (required, immutable, 1..40 chars)
+    //   - createdAt: timestamp (required, immutable)
+    //   - expiresAt: timestamp (required, immutable, > createdAt)
+    //   - usedByUid: string | null (required, null on create, set once to redeemer UID)
+    //   - pairId: string | null (required, null on create, set once to created pairId)
+    //
+    // Collection: pairs
+    // Document ID: {pairId}
+    // Fields:
+    //   - memberUids: list<string> (required, immutable, exactly 2 distinct UIDs)
+    //   - members: map<string, map> (required, keys must exactly match memberUids)
+    //       Each members[uid] map contains:
+    //         - uid: string (required, immutable, == uid)
+    //         - displayName: string (required, 1..40 chars)
+    //         - photoUrl: string | null (optional, <= 1024 chars)
+    //         - fcmToken: string | null (optional, <= 512 chars)
+    //         - platform: string | null (optional, 'ios' | 'android')
+    //         - statusEmoji: string | null (optional, <= 12 chars)
+    //         - statusText: string | null (optional, <= 40 chars)
+    //         - lastNudgeAt: timestamp | null (optional)
+    //   - createdAt: timestamp (required, immutable)
+    //   - isActive: bool (required, true on create; can only transition true -> false)
+    //   - inviteCode: string (required on create, optional immutable on legacy docs; 6 chars)
+    //
+    // Subcollection: pairs/{pairId}/moments
+    // Document ID: {momentId}
+    // Fields:
+    //   - pairId: string (required, immutable, == {pairId})
+    //   - senderUid: string (required, immutable, == request.auth.uid on create)
+    //   - senderName: string (required, immutable, 1..40 chars)
+    //   - imageUrl: string (required, immutable, '' for text, valid https URL <= 2048 for photo/drawing)
+    //   - caption: string (required, immutable, 1..500 for text, 0..60 for photo/drawing)
+    //   - type: string (required, immutable, 'text' | 'photo' | 'drawing')
+    //   - likedBy: list<string> (required, [] on create, max 2 UIDs from memberUids)
+    //   - themeId: string | null (optional, immutable, <= 32 chars)
+    //   - replyToMomentId: string | null (optional, immutable, <= 128 chars)
+    //   - replyPreview: string | null (optional, immutable, <= 64 chars)
+    //   - createdAt: timestamp (required, immutable)
+    //
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
     function isSignedIn() {
       return request.auth != null;
     }
@@ -9,8 +77,37 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalPlatform(data) {
+      return !('platform' in data) ||
+        data.platform == null ||
+        data.platform in ['ios', 'android'];
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+        url.matches('^https://.*');
+    }
+
     function pairDoc(pairId) {
       return get(/databases/$(database)/documents/pairs/$(pairId));
+    }
+
+    function pairAfterDoc(pairId) {
+      return getAfter(/databases/$(database)/documents/pairs/$(pairId));
     }
 
     function isPairMember(pairId) {
@@ -20,31 +117,316 @@ service cloud.firestore {
         request.auth.uid in pairDoc(pairId).data.memberUids;
     }
 
+    function isActivePairMember(pairId) {
+      return isPairMember(pairId) &&
+        pairDoc(pairId).data.isActive == true;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data, uid) {
+      return hasRequiredFields(['uid', 'displayName']) &&
+        hasOnlyAllowedFields([
+          'uid',
+          'displayName',
+          'photoUrl',
+          'pairId',
+          'fcmToken',
+          'platform',
+          'createdAt'
+        ]) &&
+        data.uid is string &&
+        data.uid == uid &&
+        data.displayName is string &&
+        data.displayName.size() >= 1 &&
+        data.displayName.size() <= 40 &&
+        isValidOptionalString(data, 'photoUrl', 1024) &&
+        isValidOptionalString(data, 'pairId', 128) &&
+        isValidOptionalString(data, 'fcmToken', 512) &&
+        isValidOptionalPlatform(data) &&
+        (!('createdAt' in data) || data.createdAt == null || data.createdAt is timestamp);
+    }
+
+    function isValidPairLock(data) {
+      return hasRequiredFields(['pairId']) &&
+        hasOnlyAllowedFields(['pairId']) &&
+        (data.pairId == null ||
+          (data.pairId is string && data.pairId.size() > 0 && data.pairId.size() <= 128));
+    }
+
+    function isValidPairLockLinking(uid, pairId) {
+      return isSignedIn() &&
+        pairId is string &&
+        pairId.size() > 0 &&
+        pairId.size() <= 128 &&
+        !pairId.matches('.*/.*') &&
+        isValidPairLockLinkingRefs(uid, pairId);
+    }
+
+    function isValidPairLockLinkingRefs(uid, pairId) {
+      let pairAfter = pairAfterDoc(pairId);
+      return pairAfter != null &&
+        pairAfter.data.isActive == true &&
+        pairAfter.data.memberUids.size() == 2 &&
+        request.auth.uid in pairAfter.data.memberUids &&
+        uid in pairAfter.data.memberUids &&
+        'inviteCode' in pairAfter.data &&
+        pairAfter.data.inviteCode is string &&
+        pairAfter.data.inviteCode.size() == 6 &&
+        !pairAfter.data.inviteCode.matches('.*/.*') &&
+        isValidPairInviteLink(uid, pairId, pairAfter.data.inviteCode);
+    }
+
+    function isValidPairInviteLink(uid, pairId, code) {
+      let inviteAfter = getAfter(/databases/$(database)/documents/invites/$(code));
+      return inviteAfter != null &&
+        inviteAfter.data.usedByUid == request.auth.uid &&
+        inviteAfter.data.pairId == pairId &&
+        inviteAfter.data.creatorUid != request.auth.uid &&
+        (uid == request.auth.uid || inviteAfter.data.creatorUid == uid);
+    }
+
+    function isValidInvite(data, code) {
+      return hasRequiredFields([
+          'code',
+          'creatorUid',
+          'creatorName',
+          'createdAt',
+          'expiresAt',
+          'usedByUid',
+          'pairId'
+        ]) &&
+        hasOnlyAllowedFields([
+          'code',
+          'creatorUid',
+          'creatorName',
+          'createdAt',
+          'expiresAt',
+          'usedByUid',
+          'pairId'
+        ]) &&
+        data.code is string &&
+        data.code == code &&
+        code.size() == 6 &&
+        data.creatorUid is string &&
+        data.creatorUid.size() > 0 &&
+        data.creatorUid.size() <= 128 &&
+        data.creatorName is string &&
+        data.creatorName.size() >= 1 &&
+        data.creatorName.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.expiresAt is timestamp &&
+        data.expiresAt > data.createdAt &&
+        isValidOptionalString(data, 'usedByUid', 128) &&
+        isValidOptionalString(data, 'pairId', 128);
+    }
+
+    function isValidPairMemberEntry(memberData, uid) {
+      return memberData is map &&
+        memberData.keys().hasAll(['uid', 'displayName']) &&
+        memberData.keys().hasOnly([
+          'uid',
+          'displayName',
+          'photoUrl',
+          'fcmToken',
+          'platform',
+          'statusEmoji',
+          'statusText',
+          'lastNudgeAt'
+        ]) &&
+        memberData.uid is string &&
+        memberData.uid == uid &&
+        memberData.displayName is string &&
+        memberData.displayName.size() >= 1 &&
+        memberData.displayName.size() <= 40 &&
+        isValidOptionalString(memberData, 'photoUrl', 1024) &&
+        isValidOptionalString(memberData, 'fcmToken', 512) &&
+        isValidOptionalPlatform(memberData) &&
+        isValidOptionalString(memberData, 'statusEmoji', 12) &&
+        isValidOptionalString(memberData, 'statusText', 40) &&
+        (!('lastNudgeAt' in memberData) ||
+          memberData.lastNudgeAt == null ||
+          memberData.lastNudgeAt is timestamp);
+    }
+
+    function isValidPair(data) {
+      return hasRequiredFields(['memberUids', 'members', 'createdAt', 'isActive']) &&
+        hasOnlyAllowedFields([
+          'memberUids',
+          'members',
+          'createdAt',
+          'isActive',
+          'inviteCode'
+        ]) &&
+        data.memberUids is list &&
+        data.memberUids.size() == 2 &&
+        data.memberUids[0] is string &&
+        data.memberUids[1] is string &&
+        data.memberUids[0].size() > 0 &&
+        data.memberUids[0].size() <= 128 &&
+        !data.memberUids[0].matches('.*/.*') &&
+        data.memberUids[1].size() > 0 &&
+        data.memberUids[1].size() <= 128 &&
+        !data.memberUids[1].matches('.*/.*') &&
+        data.memberUids[0] != data.memberUids[1] &&
+        data.createdAt is timestamp &&
+        data.isActive is bool &&
+        (!('inviteCode' in data) ||
+          (data.inviteCode is string &&
+            data.inviteCode.size() == 6 &&
+            !data.inviteCode.matches('.*/.*'))) &&
+        data.members is map &&
+        data.members.keys().hasAll(data.memberUids) &&
+        data.members.keys().hasOnly(data.memberUids) &&
+        isValidPairMemberEntry(data.members[data.memberUids[0]], data.memberUids[0]) &&
+        isValidPairMemberEntry(data.members[data.memberUids[1]], data.memberUids[1]);
+    }
+
+    function isLockFree(uid) {
+      return !exists(/databases/$(database)/documents/pairLocks/$(uid)) ||
+        get(/databases/$(database)/documents/pairLocks/$(uid)).data.pairId == null;
+    }
+
+    function isLockLinkedAfter(uid, pairId) {
+      let lockAfter = getAfter(/databases/$(database)/documents/pairLocks/$(uid));
+      return lockAfter != null && lockAfter.data.pairId == pairId;
+    }
+
+    function isValidPairCreationInvite(pairId, data) {
+      let code = data.inviteCode;
+      let inviteBefore = get(/databases/$(database)/documents/invites/$(code));
+      let inviteAfter = getAfter(/databases/$(database)/documents/invites/$(code));
+      return inviteBefore != null &&
+        inviteBefore.data.usedByUid == null &&
+        inviteBefore.data.creatorUid in data.memberUids &&
+        inviteBefore.data.creatorUid != request.auth.uid &&
+        request.time < inviteBefore.data.expiresAt &&
+        inviteAfter != null &&
+        inviteAfter.data.usedByUid == request.auth.uid &&
+        inviteAfter.data.pairId == pairId;
+    }
+
+    function isValidInvitePairAfter(pairId, code, creatorUid) {
+      let pairAfter = pairAfterDoc(pairId);
+      return pairAfter != null &&
+        pairAfter.data.isActive == true &&
+        pairAfter.data.inviteCode == code &&
+        pairAfter.data.memberUids.size() == 2 &&
+        request.auth.uid in pairAfter.data.memberUids &&
+        creatorUid in pairAfter.data.memberUids;
+    }
+
+    function isValidMoment(data, pairId) {
+      return hasRequiredFields([
+          'pairId',
+          'senderUid',
+          'senderName',
+          'imageUrl',
+          'caption',
+          'type',
+          'likedBy',
+          'createdAt'
+        ]) &&
+        hasOnlyAllowedFields([
+          'pairId',
+          'senderUid',
+          'senderName',
+          'imageUrl',
+          'caption',
+          'type',
+          'likedBy',
+          'themeId',
+          'replyToMomentId',
+          'replyPreview',
+          'createdAt'
+        ]) &&
+        data.pairId is string &&
+        data.pairId == pairId &&
+        data.senderUid is string &&
+        data.senderUid in pairDoc(pairId).data.memberUids &&
+        data.senderName is string &&
+        data.senderName.size() >= 1 &&
+        data.senderName.size() <= 40 &&
+        data.type is string &&
+        data.type in ['text', 'photo', 'drawing'] &&
+        data.imageUrl is string &&
+        data.imageUrl.size() <= 2048 &&
+        data.caption is string &&
+        (
+          (data.type == 'text' &&
+            data.imageUrl == '' &&
+            data.caption.size() > 0 &&
+            data.caption.size() <= 500) ||
+          (data.type in ['photo', 'drawing'] &&
+            isValidUrl(data.imageUrl) &&
+            data.caption.size() <= 60)
+        ) &&
+        data.likedBy is list &&
+        data.likedBy.size() <= 2 &&
+        data.likedBy.hasOnly(pairDoc(pairId).data.memberUids) &&
+        isValidOptionalString(data, 'themeId', 32) &&
+        isValidOptionalString(data, 'replyToMomentId', 128) &&
+        isValidOptionalString(data, 'replyPreview', 64) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidReactionUpdate(prevLikes, nextLikes) {
+      return nextLikes == prevLikes ||
+        (
+          !(request.auth.uid in prevLikes) &&
+          request.auth.uid in nextLikes &&
+          nextLikes.hasAll(prevLikes) &&
+          nextLikes.size() == prevLikes.size() + 1
+        ) ||
+        (
+          (request.auth.uid in prevLikes) &&
+          !(request.auth.uid in nextLikes) &&
+          prevLikes.hasAll(nextLikes) &&
+          nextLikes.size() == prevLikes.size() - 1
+        );
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
     // User private profile: never listable; readable only by self or active partner.
     match /users/{uid} {
       allow list: if false;
       allow get: if isOwner(uid) || (
         isSignedIn() &&
+        resource != null &&
         resource.data.pairId is string &&
         isPairMember(resource.data.pairId)
       );
-      allow create: if isOwner(uid);
-      allow update: if isOwner(uid) || (
-        // Allow atomic partner linking during pairing transaction when pairId is empty.
-        isSignedIn() &&
-        (!('pairId' in resource.data) || resource.data.pairId == null) &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pairId']) &&
-        request.resource.data.pairId is string &&
-        getAfter(/databases/$(database)/documents/pairs/$(request.resource.data.pairId)).data.memberUids.size() == 2 &&
-        request.auth.uid in getAfter(/databases/$(database)/documents/pairs/$(request.resource.data.pairId)).data.memberUids &&
-        uid in getAfter(/databases/$(database)/documents/pairs/$(request.resource.data.pairId)).data.memberUids
-      ) || (
-        // Allow partner to clear pairId when unpairing an active pair they belong to.
-        isSignedIn() &&
-        resource.data.pairId is string &&
-        isPairMember(resource.data.pairId) &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pairId']) &&
-        request.resource.data.pairId == null
+      allow create: if isOwner(uid) &&
+        isValidUser(request.resource.data, uid) &&
+        (!('pairId' in request.resource.data) || request.resource.data.pairId == null);
+      allow update: if isValidUser(request.resource.data, uid) && (
+        // Owner can update profile metadata (displayName, fcmToken, platform, photoUrl) without altering pairId or createdAt.
+        (
+          isOwner(uid) &&
+          (!('pairId' in request.resource.data) && !('pairId' in resource.data) ||
+            ('pairId' in request.resource.data && 'pairId' in resource.data && request.resource.data.pairId == resource.data.pairId)) &&
+          (!('createdAt' in request.resource.data) && !('createdAt' in resource.data) ||
+            ('createdAt' in request.resource.data && 'createdAt' in resource.data && request.resource.data.createdAt == resource.data.createdAt))
+        ) || (
+          // Allow atomic partner linking during pairing transaction when pairId is empty.
+          isSignedIn() &&
+          (!('pairId' in resource.data) || resource.data.pairId == null) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pairId']) &&
+          isValidPairLockLinking(uid, request.resource.data.pairId)
+        ) || (
+          // Allow partner or self to clear pairId when unpairing an active pair they belong to.
+          isSignedIn() &&
+          resource.data.pairId is string &&
+          isPairMember(resource.data.pairId) &&
+          pairAfterDoc(resource.data.pairId).data.isActive == false &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pairId']) &&
+          request.resource.data.pairId == null
+        )
       );
       allow delete: if false;
     }
@@ -53,40 +435,50 @@ service cloud.firestore {
     match /pairLocks/{uid} {
       allow list: if false;
       allow get: if isSignedIn();
-      allow create: if isOwner(uid) && request.resource.data.pairId == null;
-      allow update: if (
-        isOwner(uid) &&
-        request.resource.data.pairId == null
-      ) || (
-        isSignedIn() &&
-        resource.data.pairId == null &&
-        request.resource.data.pairId is string &&
-        getAfter(/databases/$(database)/documents/pairs/$(request.resource.data.pairId)).data.memberUids.size() == 2 &&
-        request.auth.uid in getAfter(/databases/$(database)/documents/pairs/$(request.resource.data.pairId)).data.memberUids &&
-        uid in getAfter(/databases/$(database)/documents/pairs/$(request.resource.data.pairId)).data.memberUids
-      ) || (
-        isSignedIn() &&
-        resource.data.pairId is string &&
-        isPairMember(resource.data.pairId) &&
-        request.resource.data.pairId == null
+      allow create: if isValidPairLock(request.resource.data) && (
+        (isOwner(uid) && request.resource.data.pairId == null) ||
+        isValidPairLockLinking(uid, request.resource.data.pairId)
+      );
+      allow update: if isValidPairLock(request.resource.data) && (
+        (
+          isOwner(uid) &&
+          resource.data.pairId == null &&
+          request.resource.data.pairId == null
+        ) || (
+          isSignedIn() &&
+          resource.data.pairId == null &&
+          isValidPairLockLinking(uid, request.resource.data.pairId)
+        ) || (
+          isSignedIn() &&
+          resource.data.pairId is string &&
+          isPairMember(resource.data.pairId) &&
+          pairAfterDoc(resource.data.pairId).data.isActive == false &&
+          request.resource.data.pairId == null
+        )
       );
       allow delete: if false;
     }
 
-    // 6-character pairing invites: no discovery (`list: false`); exact code lookup only.
+    // 6-character pairing invites: creator-scoped list only; exact code lookup for redemption.
     match /invites/{code} {
-      allow list: if false;
       allow get: if isSignedIn();
+      allow list: if isSignedIn() && resource.data.creatorUid == request.auth.uid;
       allow create: if isSignedIn() &&
+        isValidInvite(request.resource.data, code) &&
         request.resource.data.creatorUid == request.auth.uid &&
         request.resource.data.usedByUid == null &&
-        code.size() == 6;
+        request.resource.data.pairId == null;
       allow update: if isSignedIn() &&
+        isValidInvite(request.resource.data, code) &&
         resource.data.usedByUid == null &&
+        request.time < resource.data.expiresAt &&
         request.auth.uid != resource.data.creatorUid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedByUid', 'pairId']) &&
         request.resource.data.usedByUid == request.auth.uid &&
-        request.resource.data.creatorUid == resource.data.creatorUid &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedByUid', 'pairId']);
+        request.resource.data.pairId is string &&
+        request.resource.data.pairId.size() > 0 &&
+        !request.resource.data.pairId.matches('.*/.*') &&
+        isValidInvitePairAfter(request.resource.data.pairId, code, resource.data.creatorUid);
       allow delete: if isSignedIn() && resource.data.creatorUid == request.auth.uid;
     }
 
@@ -95,32 +487,55 @@ service cloud.firestore {
       allow list: if false;
       allow get: if isPairMember(pairId);
       allow create: if isSignedIn() &&
-        request.resource.data.memberUids.size() == 2 &&
+        isValidPair(request.resource.data) &&
         request.auth.uid in request.resource.data.memberUids &&
-        request.resource.data.isActive == true;
+        request.resource.data.isActive == true &&
+        'inviteCode' in request.resource.data &&
+        request.resource.data.inviteCode is string &&
+        request.resource.data.inviteCode.size() == 6 &&
+        !request.resource.data.inviteCode.matches('.*/.*') &&
+        isLockFree(request.resource.data.memberUids[0]) &&
+        isLockFree(request.resource.data.memberUids[1]) &&
+        isLockLinkedAfter(request.resource.data.memberUids[0], pairId) &&
+        isLockLinkedAfter(request.resource.data.memberUids[1], pairId) &&
+        isValidPairCreationInvite(pairId, request.resource.data);
       allow update: if isPairMember(pairId) &&
-        // Membership list is strictly immutable — a third user can NEVER be added.
-        request.resource.data.memberUids == resource.data.memberUids;
+        isValidPair(request.resource.data) &&
+        // Membership list, creation timestamp & inviteCode are strictly immutable — a 3rd user can NEVER be added.
+        request.resource.data.memberUids == resource.data.memberUids &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        (!('inviteCode' in resource.data) && !('inviteCode' in request.resource.data) ||
+          ('inviteCode' in resource.data &&
+            'inviteCode' in request.resource.data &&
+            request.resource.data.inviteCode == resource.data.inviteCode)) &&
+        (
+          // Option 1: Unpair by transitioning isActive true -> false without touching members.
+          (
+            resource.data.isActive == true &&
+            request.resource.data.isActive == false &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isActive'])
+          ) || (
+            // Option 2: While active, a partner may update ONLY their own entry in `members[uid]`
+            // (statusEmoji, statusText, lastNudgeAt, displayName, photoUrl, fcmToken, platform).
+            resource.data.isActive == true &&
+            request.resource.data.isActive == true &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members']) &&
+            request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([request.auth.uid])
+          )
+        );
       allow delete: if false;
 
       // Private moments & soft-bubble messages: only the 2 paired users can read or write.
       match /moments/{momentId} {
         allow read: if isPairMember(pairId);
-        allow create: if isPairMember(pairId) &&
+        allow create: if isActivePairMember(pairId) &&
+          isValidMoment(request.resource.data, pairId) &&
           request.resource.data.senderUid == request.auth.uid &&
-          request.resource.data.caption is string &&
-          (
-            (request.resource.data.type == 'text' &&
-             request.resource.data.caption.size() > 0 &&
-             request.resource.data.caption.size() <= 500) ||
-            (request.resource.data.type != 'text' &&
-             request.resource.data.caption.size() <= 60)
-          );
-        allow update: if isPairMember(pairId) &&
-          request.resource.data.senderUid == resource.data.senderUid &&
-          request.resource.data.imageUrl == resource.data.imageUrl &&
-          request.resource.data.caption == resource.data.caption &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy']);
+          request.resource.data.likedBy.size() == 0;
+        allow update: if isActivePairMember(pairId) &&
+          isValidMoment(request.resource.data, pairId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy']) &&
+          isValidReactionUpdate(resource.data.likedBy, request.resource.data.likedBy);
         allow delete: if isPairMember(pairId) && resource.data.senderUid == request.auth.uid;
       }
     }

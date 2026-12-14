@@ -25,3 +25,37 @@ String formatTimeAgo(DateTime timestamp, {DateTime? now}) {
   final months = (diff.inDays / 30).floor();
   return '${months < 1 ? 1 : months}mo ago';
 }
+
+/// Formats a calendar day bucket divider (`Today`, `Yesterday`, or `14 Dec`).
+String formatDayDivider(DateTime date, {DateTime? now}) {
+  final current = now ?? DateTime.now();
+  final today = DateTime(current.year, current.month, current.day);
+  final day = DateTime(date.year, date.month, date.day);
+  final diffDays = today.difference(day).inDays;
+
+  if (diffDays <= 0) return 'Today';
+  if (diffDays == 1) return 'Yesterday';
+
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  final label = '${date.day} ${months[date.month - 1]}';
+  if (date.year != current.year) {
+    return '$label ${date.year}';
+  }
+  return label;
+}
+
+bool isSameCalendarDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;

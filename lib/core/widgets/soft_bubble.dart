@@ -176,6 +176,8 @@ class _SoftBubbleAppearState extends State<SoftBubbleAppear>
 /// Borderless soft text bubble with 10x14 padding, 75% max width, 12px flush margin,
 /// consecutive-sender 6px touching corners, and subtle shadow.
 class SoftTextBubble extends StatelessWidget {
+  /// Soft-bubble text card with 10x14 padding, 75% max width, 12px flush margin,
+  /// optional left-ruled reply quote, and consecutive-sender 6px touching corners.
   const SoftTextBubble({
     super.key,
     required this.text,
@@ -183,8 +185,10 @@ class SoftTextBubble extends StatelessWidget {
     required this.isMine,
     this.position = BubblePosition.solo,
     this.isLiked = false,
+    this.replyPreview,
     this.onTap,
     this.onDoubleTap,
+    this.onLongPress,
     this.animateAppear = true,
   });
 
@@ -193,8 +197,10 @@ class SoftTextBubble extends StatelessWidget {
   final bool isMine;
   final BubblePosition position;
   final bool isLiked;
+  final String? replyPreview;
   final VoidCallback? onTap;
   final VoidCallback? onDoubleTap;
+  final VoidCallback? onLongPress;
   final bool animateAppear;
 
   @override
@@ -233,10 +239,17 @@ class SoftTextBubble extends StatelessWidget {
             child: GestureDetector(
               onTap: onTap,
               onDoubleTap: onDoubleTap,
+              onLongPress: onLongPress,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: bgColor,
                   borderRadius: radius,
+                  border: isMine
+                      ? null
+                      : Border.all(
+                          color: palette.outline.withValues(alpha: 0.16),
+                          width: 1,
+                        ),
                   boxShadow: BubbleStyleTokens.softShadow(palette.shadowColor),
                 ),
                 child: Padding(
@@ -247,6 +260,39 @@ class SoftTextBubble extends StatelessWidget {
                         ? CrossAxisAlignment.end
                         : CrossAxisAlignment.start,
                     children: [
+                      if (replyPreview != null &&
+                          replyPreview!.trim().isNotEmpty) ...[
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 7),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: (isMine ? palette.onSentBubble : palette.romanticAccent)
+                                .withValues(alpha: isMine ? 0.14 : 0.08),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border(
+                              left: BorderSide(
+                                color: isMine
+                                    ? palette.accentStart
+                                    : palette.romanticAccent,
+                                width: 2.5,
+                              ),
+                            ),
+                          ),
+                          child: Text(
+                            replyPreview!.trim(),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.3,
+                              color: fgColor.withValues(alpha: 0.85),
+                            ),
+                          ),
+                        ),
+                      ],
                       Text(
                         text,
                         style: Theme.of(context).textTheme.bodyLarge?.copyWith(
@@ -306,6 +352,7 @@ class SoftMediaBubble extends StatelessWidget {
     this.fullWidth = false,
     this.onTap,
     this.onDoubleTap,
+    this.onLongPress,
     this.animateAppear = true,
   });
 
@@ -319,6 +366,7 @@ class SoftMediaBubble extends StatelessWidget {
   final bool fullWidth;
   final VoidCallback? onTap;
   final VoidCallback? onDoubleTap;
+  final VoidCallback? onLongPress;
   final bool animateAppear;
 
   @override
@@ -336,6 +384,7 @@ class SoftMediaBubble extends StatelessWidget {
     final content = GestureDetector(
       onTap: onTap,
       onDoubleTap: onDoubleTap,
+      onLongPress: onLongPress,
       child: Container(
         width: fullWidth ? double.infinity : mediaWidth,
         height: mediaHeight,

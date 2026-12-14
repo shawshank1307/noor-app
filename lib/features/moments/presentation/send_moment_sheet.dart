@@ -22,9 +22,13 @@ class SendMomentSheet extends ConsumerStatefulWidget {
   const SendMomentSheet({
     super.key,
     this.initialDrawingBytes,
+    this.replyToMomentId,
+    this.replyPreview,
   });
 
   final Uint8List? initialDrawingBytes;
+  final String? replyToMomentId;
+  final String? replyPreview;
 
   @override
   ConsumerState<SendMomentSheet> createState() => _SendMomentSheetState();
@@ -110,17 +114,25 @@ class _SendMomentSheetState extends ConsumerState<SendMomentSheet> {
       return;
     }
     final inPreview = ref.read(previewModeProvider);
+    final isReady = ref.read(firebaseReadyProvider);
+    final localProfile = ref.read(localSessionProvider);
+    final activePair = ref.read(activePairProvider).value;
+
     final pairId = inPreview
-        ? previewPairId
-        : (ref.read(activePairProvider).value?.id ?? '');
+        ? (activePair?.id ?? previewPairId)
+        : (activePair?.id ?? '');
     final uid = inPreview
         ? previewUserId
-        : (ref.read(currentUserProfileProvider).value?.uid ??
-            ref.read(authStateProvider).value?.uid ??
-            '');
+        : isReady
+            ? (ref.read(currentUserProfileProvider).value?.uid ??
+                ref.read(authStateProvider).value?.uid ??
+                '')
+            : (localProfile?.uid ?? previewUserId);
     final senderName = inPreview
         ? previewUserProfile.displayName
-        : (ref.read(currentUserProfileProvider).value?.displayName ?? 'You');
+        : isReady
+            ? (ref.read(currentUserProfileProvider).value?.displayName ?? 'You')
+            : (localProfile?.displayName ?? 'You');
 
     if (pairId.isEmpty || uid.isEmpty) {
       setState(() => _errorMessage = 'Pair with your partner first to send.');
@@ -137,6 +149,8 @@ class _SendMomentSheetState extends ConsumerState<SendMomentSheet> {
           rawBytes: bytes,
           caption: caption,
           type: _selectedType,
+          replyToMomentId: widget.replyToMomentId,
+          replyPreview: widget.replyPreview,
         );
 
     if (mounted) Navigator.of(context).pop(true);

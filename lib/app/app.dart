@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noor/app/constants.dart';
 import 'package:noor/app/router.dart';
 import 'package:noor/core/theme/jaan_theme.dart';
+import 'package:noor/core/theme/theme_tokens.dart';
 import 'package:noor/features/settings/settings_controller.dart';
 
 class JaanApp extends ConsumerWidget {
@@ -13,11 +14,12 @@ class JaanApp extends ConsumerWidget {
     final settings = ref.watch(settingsControllerProvider);
     final router = ref.watch(routerProvider);
     final platformBrightness = MediaQuery.platformBrightnessOf(context);
+    final isDarkTheme = settings.themeId == JaanThemeId.candlelightNight;
 
     return MaterialApp.router(
       title: NoorConstants.appName,
       debugShowCheckedModeBanner: false,
-      themeMode: ThemeMode.light,
+      themeMode: isDarkTheme ? ThemeMode.dark : ThemeMode.light,
       theme: JaanTheme.build(
         settings.themeId,
         platformBrightness: platformBrightness,

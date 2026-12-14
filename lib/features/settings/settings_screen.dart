@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:noor/app/constants.dart';
 import 'package:noor/app/preview_mode_provider.dart';
 import 'package:noor/core/errors/app_failure.dart';
 import 'package:noor/core/theme/jaan_theme.dart';
@@ -61,8 +62,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         SnackBar(
           content: Text(
             granted
-                ? 'Notifications enabled for live widget updates.'
-                : 'Enable notifications in device system settings to receive alerts.',
+                ? 'Quiet alerts turned on for notes & widgets.'
+                : 'Allow notifications in system settings to receive alerts.',
           ),
         ),
       );
@@ -79,7 +80,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           borderRadius: BorderRadius.circular(24),
         ),
         title: Text(
-          'Your display name',
+          'Your keepsake name',
           style: JaanTheme.serifItalic(
             fontSize: 22,
             color: context.jaan.textPrimary,
@@ -88,8 +89,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         content: TextField(
           controller: controller,
           textCapitalization: TextCapitalization.words,
-          maxLength: 24,
-          decoration: const InputDecoration(hintText: 'Your first name'),
+          maxLength: NoorConstants.maxDisplayNameLength,
+          decoration: const InputDecoration(hintText: 'What should they call you?'),
         ),
         actions: [
           TextButton(
@@ -107,6 +108,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
     controller.dispose();
     if (nextName == null || nextName.isEmpty || !mounted) return;
+
+    if (!ref.read(firebaseReadyProvider)) {
+      ref.read(localSessionProvider.notifier).updateDisplayName(nextName);
+      return;
+    }
 
     try {
       await ref.read(authRepositoryProvider).updateDisplayName(uid, nextName);
@@ -128,27 +134,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           borderRadius: BorderRadius.circular(24),
         ),
         title: Text(
-          'Unpair this room?',
+          'Disconnect both phones?',
           style: JaanTheme.serifItalic(
             fontSize: 22,
             color: context.jaan.textPrimary,
           ),
         ),
         content: Text(
-          'This disconnects both partners and clears your widget cache until you pair again.',
+          'This steps both partners apart and clears your widget frame until you pair again.',
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Keep paired'),
+            child: const Text('Stay paired'),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
             style: TextButton.styleFrom(
               foregroundColor: context.jaan.romanticAccent,
             ),
-            child: const Text('Unpair'),
+            child: const Text('Disconnect'),
           ),
         ],
       ),
@@ -159,6 +165,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     try {
       await ref.read(pairingRepositoryProvider).unpair(pairId);
       await ref.read(widgetSyncServiceProvider).clearWidgetCache();
+      if (!ref.read(firebaseReadyProvider)) {
+        ref.read(localSessionProvider.notifier).setPairId(null);
+      }
+      if (mounted && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
     } catch (e) {
       if (mounted) {
         setState(() => _busy = false);
@@ -169,19 +181,36 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
+  Future<void> _signOut() async {
+    final isReady = ref.read(firebaseReadyProvider);
+    if (!isReady) {
+      ref.read(localSessionProvider.notifier).clear();
+      if (mounted && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
+      return;
+    }
+    await ref.read(authRepositoryProvider).signOut();
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.jaan;
     final settings = ref.watch(settingsControllerProvider);
     final inPreview = ref.watch(previewModeProvider);
+    final isReady = ref.watch(firebaseReadyProvider);
+
     final profile = inPreview
         ? previewUserProfile
-        : ref.watch(currentUserProfileProvider).value;
-    final pair = inPreview
-        ? previewPairModel
-        : ref.watch(activePairProvider).value;
-    final myUid = profile?.uid ?? ref.watch(authStateProvider).value?.uid ?? '';
+        : isReady
+            ? ref.watch(currentUserProfileProvider).value
+            : ref.watch(localSessionProvider);
+    final watchedPair = ref.watch(activePairProvider).value;
+    final pair = inPreview ? (watchedPair ?? previewPairModel) : watchedPair;
+    final myUid = profile?.uid ??
+        (isReady ? (ref.watch(authStateProvider).value?.uid ?? '') : '');
     final partner = pair?.partnerFor(myUid);
+    final daysCount = pair?.daysTogether() ?? 1;
 
     return Scaffold(
       body: JaanScaffoldBackground(
@@ -204,7 +233,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                         Expanded(
                           child: Text(
-                            'Theme & Settings',
+                            'Your Space',
                             textAlign: TextAlign.center,
                             style: JaanTheme.serifItalic(
                               fontSize: 26,
@@ -216,13 +245,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ],
                     ),
                     const SizedBox(height: 18),
+                    _WidgetPreviewCard(
+                      partnerName: partner?.displayName ?? 'Her',
+                      palette: palette,
+                    ),
+                    const SizedBox(height: 20),
                     Text(
-                      'Sanzo Wada Color Combinations',
+                      'Paper & Pigment',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Light editorial palettes from Dictionary of Colour Combinations with one signature red highlight across your chat, cards, and widgets.',
+                      'Sanzo Wada palettes & evening candlelight synced across your room and Home Screen widgets.',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 12),
@@ -241,7 +275,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ],
                     const SizedBox(height: 8),
                     GlassPanel(
-                      borderRadius: 24,
+                      borderRadius: 22,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 18,
                         vertical: 8,
@@ -258,13 +292,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           color: palette.romanticAccent,
                         ),
                         title: Text(
-                          'Winter snowfall motes',
+                          'Soft winter snow',
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                         subtitle: Text(
                           settings.themeId.supportsSnow
-                              ? 'Subtle 30fps snow motes on Home (pauses with Reduced Motion)'
-                              : 'Available on Christmas light themes',
+                              ? 'Gentle drifting motes (respects Reduced Motion)'
+                              : 'Available on Pompeian, Diamine & Candlelight themes',
                           style: Theme.of(context).textTheme.bodyMedium,
                         ),
                         onChanged: settings.themeId.supportsSnow
@@ -276,7 +310,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     const SizedBox(height: 12),
                     GlassPanel(
-                      borderRadius: 24,
+                      borderRadius: 22,
                       padding: const EdgeInsets.all(18),
                       child: Row(
                         children: [
@@ -293,25 +327,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Push notifications',
+                                  'Quiet alerts',
                                   style:
                                       Theme.of(context).textTheme.titleMedium,
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  inPreview
-                                      ? 'Preview mode — connect Firebase in SETUP.md for live push'
+                                  inPreview || !isReady
+                                      ? 'Local mode — connect Firebase in SETUP.md for live push'
                                       : (_checkingNotifications
                                           ? 'Checking permission...'
                                           : (_notificationsGranted
-                                              ? 'Active — instant alerts & live widget updates'
-                                              : 'Paused — enable for instant partner alerts')),
+                                              ? 'Active — instant notes & live widget refresh'
+                                              : 'Paused — turn on for instant partner notes')),
                                   style: Theme.of(context).textTheme.bodyMedium,
                                 ),
                               ],
                             ),
                           ),
                           if (!inPreview &&
+                              isReady &&
                               !_notificationsGranted &&
                               !_checkingNotifications)
                             TextButton(
@@ -320,14 +355,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 minimumSize: const Size(48, 48),
                                 foregroundColor: palette.romanticAccent,
                               ),
-                              child: const Text('Enable'),
+                              child: const Text('Turn on'),
                             ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 12),
                     GlassPanel(
-                      borderRadius: 24,
+                      borderRadius: 22,
                       padding: const EdgeInsets.all(18),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -335,7 +370,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           Row(
                             children: [
                               Icon(
-                                LucideIcons.user,
+                                LucideIcons.heartHandshake,
                                 size: 20,
                                 color: palette.romanticAccent,
                               ),
@@ -352,7 +387,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     ),
                                     if (partner != null)
                                       Text(
-                                        'Paired with ${partner.displayName}',
+                                        'Paired with ${partner.displayName} · Day $daysCount',
                                         style: Theme.of(context)
                                             .textTheme
                                             .bodyMedium,
@@ -377,7 +412,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           if (inPreview) ...[
                             const SizedBox(height: 12),
                             GlassOutlineButton(
-                              label: 'Exit Preview Mode',
+                              label: 'Exit Preview',
                               icon: LucideIcons.logOut,
                               onPressed: () {
                                 ref.read(previewModeProvider.notifier).exit();
@@ -388,8 +423,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             if (pair != null) ...[
                               const SizedBox(height: 12),
                               GlassOutlineButton(
-                                label: 'Unpair',
-                                icon: LucideIcons.heart,
+                                label: 'Step apart',
+                                icon: LucideIcons.unlink,
                                 onPressed:
                                     _busy ? null : () => _confirmUnpair(pair.id),
                               ),
@@ -398,11 +433,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             GlassOutlineButton(
                               label: 'Sign out',
                               icon: LucideIcons.logOut,
-                              onPressed: _busy
-                                  ? null
-                                  : () => ref
-                                      .read(authRepositoryProvider)
-                                      .signOut(),
+                              onPressed: _busy ? null : _signOut,
                             ),
                           ],
                         ],
@@ -414,6 +445,89 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _WidgetPreviewCard extends StatelessWidget {
+  const _WidgetPreviewCard({
+    required this.partnerName,
+    required this.palette,
+  });
+
+  final String partnerName;
+  final JaanPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return GlassPanel(
+      borderRadius: 22,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'HOME SCREEN WIDGET PREVIEW',
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  letterSpacing: 1.2,
+                  color: palette.romanticAccent,
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              gradient: palette.backgroundGradient,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: palette.outline.withValues(alpha: 0.25),
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    gradient: palette.ctaGradient,
+                  ),
+                  child: Icon(
+                    LucideIcons.heart,
+                    color: palette.onSentBubble,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        partnerName,
+                        style: JaanTheme.serifItalic(
+                          fontSize: 18,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Saved you a warm cup by the window',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: palette.textSecondary,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -442,21 +556,23 @@ class _ThemeOptionCard extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(23),
+          borderRadius: BorderRadius.circular(20),
           onTap: onTap,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
-              color: activePalette.receivedBubble,
-              borderRadius: BorderRadius.circular(23),
-              border: selected
-                  ? Border.all(color: activePalette.romanticAccent, width: 1.6)
-                  : null,
+              color: activePalette.glassTint,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: selected
+                    ? activePalette.romanticAccent
+                    : activePalette.outline.withValues(alpha: 0.24),
+                width: selected ? 1.8 : 1,
+              ),
               boxShadow: BubbleStyleTokens.softShadow(activePalette.shadowColor),
             ),
             child: Row(
               children: [
-                // Wada 3-pigment swatch preview (Light canvas + Sent bubble + Gold/Pine)
                 Container(
                   width: 48,
                   height: 48,

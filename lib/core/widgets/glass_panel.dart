@@ -1,17 +1,15 @@
-import 'dart:ui';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:noor/core/theme/theme_tokens.dart';
 
-/// Liquid Glass / Fluent Acrylic panel with background blur, inner specular highlight,
-/// and ultra-subtle champagne hairline border for floating navigation & overlays.
+/// Tactile archival stationery card with cotton-paper fill, crisp hairline
+/// mineral-ink border, and grounded directional shadow.
 class GlassPanel extends StatelessWidget {
   const GlassPanel({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(18),
-    this.borderRadius = 24,
-    this.blurSigma = 22,
+    this.borderRadius = 20,
+    this.blurSigma = 0,
     this.borderColor,
     this.backgroundColor,
     this.boxShadow,
@@ -29,56 +27,37 @@ class GlassPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.jaan;
     final radius = BorderRadius.circular(borderRadius);
+    final surfaceColor = backgroundColor ?? palette.glassTint;
+    final defaultBorder = palette.isDark
+        ? palette.outline.withValues(alpha: 0.34)
+        : palette.textPrimary.withValues(alpha: 0.11);
 
     return Container(
+      padding: padding,
       decoration: BoxDecoration(
+        color: surfaceColor,
         borderRadius: radius,
+        border: Border.all(
+          color: borderColor ?? defaultBorder,
+          width: 1,
+        ),
         boxShadow: boxShadow ??
             [
               BoxShadow(
-                color: palette.shadowColor.withValues(alpha: 0.08),
-                blurRadius: 24,
-                offset: const Offset(0, 10),
-                spreadRadius: -4,
-              ),
-              BoxShadow(
-                color: Colors.white.withValues(alpha: 0.70),
-                blurRadius: 8,
-                offset: const Offset(0, -2),
+                color: palette.shadowColor
+                    .withValues(alpha: palette.isDark ? 0.34 : 0.06),
+                blurRadius: 16,
+                offset: const Offset(0, 5),
+                spreadRadius: -2,
               ),
             ],
       ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-          child: Container(
-            padding: padding,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  (backgroundColor ?? palette.glassTint)
-                      .withValues(alpha: 0.88),
-                  backgroundColor ?? palette.glassTint,
-                ],
-              ),
-              borderRadius: radius,
-              border: Border.all(
-                color: borderColor ?? Colors.white.withValues(alpha: 0.80),
-                width: 1,
-              ),
-            ),
-            child: child,
-          ),
-        ),
-      ),
+      child: child,
     );
   }
 }
 
-/// Luminous light gradient canvas with subtle Sanzo Wada ambient light-refraction orbs.
+/// Editorial keepsake scaffold backdrop with warm Sanzo Wada linen tone.
 class JaanScaffoldBackground extends StatelessWidget {
   const JaanScaffoldBackground({
     super.key,
@@ -97,30 +76,9 @@ class JaanScaffoldBackground extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Top-right warm Ivory Buff light refraction bloom.
           Positioned(
-            top: -110,
-            right: -70,
-            width: 320,
-            height: 320,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      palette.accentStart.withValues(alpha: 0.28),
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          // Soft bottom-left blush / pine ambient light wash for Liquid Glass depth.
-          Positioned(
-            bottom: -100,
-            left: -80,
+            top: -120,
+            right: -80,
             width: 300,
             height: 300,
             child: IgnorePointer(
@@ -129,7 +87,8 @@ class JaanScaffoldBackground extends StatelessWidget {
                   shape: BoxShape.circle,
                   gradient: RadialGradient(
                     colors: [
-                      palette.romanticAccent.withValues(alpha: 0.08),
+                      palette.accentStart
+                          .withValues(alpha: palette.isDark ? 0.08 : 0.22),
                       Colors.transparent,
                     ],
                   ),

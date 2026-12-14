@@ -31,6 +31,8 @@ class MomentModel {
     required this.createdAt,
     this.likedBy = const [],
     this.themeId,
+    this.replyToMomentId,
+    this.replyPreview,
   });
 
   final String id;
@@ -43,9 +45,16 @@ class MomentModel {
   final DateTime createdAt;
   final List<String> likedBy;
   final String? themeId;
+  final String? replyToMomentId;
+  final String? replyPreview;
 
   bool get isTextOnly => type == MomentType.text || imageUrl.isEmpty;
   bool get hasMedia => !isTextOnly && imageUrl.isNotEmpty;
+  bool get hasReply =>
+      replyToMomentId != null &&
+      replyToMomentId!.isNotEmpty &&
+      replyPreview != null &&
+      replyPreview!.trim().isNotEmpty;
 
   bool isLikedBy(String uid) => likedBy.contains(uid);
 
@@ -65,6 +74,8 @@ class MomentModel {
       createdAt: createdAt,
       likedBy: likedBy ?? this.likedBy,
       themeId: themeId,
+      replyToMomentId: replyToMomentId,
+      replyPreview: replyPreview,
     );
   }
 
@@ -72,6 +83,13 @@ class MomentModel {
     final maxLen = isTextOnly
         ? NoorConstants.maxTextMessageLength
         : NoorConstants.maxCaptionLength;
+    final cleanReplyPreview = replyPreview?.trim();
+    final cappedReplyPreview = cleanReplyPreview == null
+        ? null
+        : cleanReplyPreview.length > NoorConstants.maxReplyPreviewLength
+            ? cleanReplyPreview.substring(0, NoorConstants.maxReplyPreviewLength)
+            : cleanReplyPreview;
+
     return {
       'pairId': pairId,
       'senderUid': senderUid,
@@ -82,6 +100,10 @@ class MomentModel {
       'type': type.value,
       'likedBy': likedBy,
       if (themeId != null) 'themeId': themeId,
+      if (replyToMomentId != null && replyToMomentId!.isNotEmpty)
+        'replyToMomentId': replyToMomentId,
+      if (cappedReplyPreview != null && cappedReplyPreview.isNotEmpty)
+        'replyPreview': cappedReplyPreview,
       'createdAt': Timestamp.fromDate(createdAt),
     };
   }
@@ -108,6 +130,8 @@ class MomentModel {
       createdAt: created is Timestamp ? created.toDate() : DateTime.now(),
       likedBy: rawLikes,
       themeId: data['themeId'] as String?,
+      replyToMomentId: data['replyToMomentId'] as String?,
+      replyPreview: data['replyPreview'] as String?,
     );
   }
 }

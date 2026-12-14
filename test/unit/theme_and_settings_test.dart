@@ -58,9 +58,14 @@ void main() {
           reason: '${id.id} sent bubble contrast',
         );
         expect(
-          _contrastRatio(palette.onSentBubble, palette.romanticAccent),
+          _contrastRatio(palette.onSentBubble, palette.ctaGradient.colors.first),
           greaterThanOrEqualTo(4.5),
-          reason: '${id.id} highlight red CTA contrast',
+          reason: '${id.id} primary CTA contrast',
+        );
+        expect(
+          _contrastRatio(palette.romanticAccent, palette.bgTop),
+          greaterThanOrEqualTo(4.5),
+          reason: '${id.id} romantic accent contrast on bgTop',
         );
         expect(
           _contrastRatio(palette.onReceivedBubble, palette.receivedBubble),

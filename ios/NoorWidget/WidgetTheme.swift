@@ -53,6 +53,19 @@ struct WidgetTheme {
                 textSecondary: Color(hex: 0x62554B),
                 timePillBg: Color(hex: 0x241B14).opacity(0.58)
             )
+        case "wada_candlelight_night":
+            return WidgetTheme(
+                id: "wada_candlelight_night",
+                bgTop: Color(hex: 0x191412),
+                bgBottom: Color(hex: 0x120E0D),
+                receivedBubble: Color(hex: 0x2A221F),
+                sentBubble: Color(hex: 0x9E3746),
+                accentGold: Color(hex: 0xD99B52),
+                highlightRed: Color(hex: 0xD96B78),
+                textPrimary: Color(hex: 0xF5EDE3),
+                textSecondary: Color(hex: 0xC2B3A6),
+                timePillBg: Color(hex: 0x0E0A09).opacity(0.72)
+            )
         default:
             return WidgetTheme(
                 id: "wada_pompeian_ivory",

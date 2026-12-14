@@ -42,7 +42,7 @@ Future<void> _handleIncomingMomentPush(
   if (type != 'new_moment') {
     if (showLocalNotification && message.notification != null && Platform.isAndroid) {
       await _displayLocalAlert(
-        title: message.notification!.title ?? 'Jaan',
+        title: message.notification!.title ?? 'Noor',
         body: message.notification!.body ?? '',
       );
     }

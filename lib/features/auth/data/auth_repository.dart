@@ -5,12 +5,56 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_sign_in/google_sign_in.dart';
+import 'package:noor/app/constants.dart';
+import 'package:noor/app/preview_mode_provider.dart';
 import 'package:noor/core/errors/app_failure.dart';
 import 'package:noor/features/auth/domain/user_profile.dart';
 
 /// Indicates whether native Firebase configuration has been initialized.
 final firebaseReadyProvider = Provider<bool>((ref) => Firebase.apps.isNotEmpty);
+
+/// Tracks local nickname-based session when Firebase native config isn't linked yet
+/// so users can still experience Onboarding -> QR/Code Pairing -> Couple Home locally.
+class LocalSessionNotifier extends Notifier<UserProfile?> {
+  @override
+  UserProfile? build() => null;
+
+  void start(String displayName) {
+    final clean = displayName.trim().isEmpty ? 'You' : displayName.trim();
+    state = UserProfile(
+      uid: localUserId,
+      displayName: clean.length > NoorConstants.maxDisplayNameLength
+          ? clean.substring(0, NoorConstants.maxDisplayNameLength)
+          : clean,
+      createdAt: DateTime.now(),
+    );
+  }
+
+  void setPairId(String? pairId) {
+    final current = state;
+    if (current == null) return;
+    state = pairId == null
+        ? current.copyWith(clearPairId: true)
+        : current.copyWith(pairId: pairId);
+  }
+
+  void updateDisplayName(String displayName) {
+    final current = state;
+    if (current == null) return;
+    final clean = displayName.trim();
+    if (clean.isEmpty) return;
+    state = current.copyWith(displayName: clean);
+  }
+
+  void clear() {
+    state = null;
+  }
+}
+
+final localSessionProvider =
+    NotifierProvider<LocalSessionNotifier, UserProfile?>(
+  LocalSessionNotifier.new,
+);
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   final isReady = ref.watch(firebaseReadyProvider);
@@ -29,23 +73,14 @@ final authStateProvider = StreamProvider<User?>((ref) {
 });
 
 final currentUserProfileProvider = StreamProvider<UserProfile?>((ref) {
+  final isReady = ref.watch(firebaseReadyProvider);
+  if (!isReady) {
+    return Stream.value(ref.watch(localSessionProvider));
+  }
   final authUser = ref.watch(authStateProvider).value;
   if (authUser == null) return Stream.value(null);
   return ref.watch(authRepositoryProvider).watchUserProfile(authUser.uid);
 });
-
-/// Phone verification state callback result.
-class PhoneVerificationResult {
-  const PhoneVerificationResult({
-    this.verificationId,
-    this.resendToken,
-    this.autoVerifiedUser,
-  });
-
-  final String? verificationId;
-  final int? resendToken;
-  final UserProfile? autoVerifiedUser;
-}
 
 class AuthRepository {
   AuthRepository({
@@ -59,7 +94,6 @@ class AuthRepository {
 
   final FirebaseAuth? _auth;
   final FirebaseFirestore? _firestore;
-  bool _googleInitialized = false;
 
   bool get isConfigured => _auth != null && _firestore != null;
 
@@ -79,140 +113,36 @@ class AuthRepository {
     });
   }
 
-  Future<void> _ensureGoogleInitialized() async {
-    if (_googleInitialized) return;
-    await GoogleSignIn.instance.initialize();
-    _googleInitialized = true;
-  }
+  /// Passwordless onboarding: signs into Firebase anonymously (no Google/OTP)
+  /// and saves the chosen nickname into `users/{uid}` + `pairLocks/{uid}`.
+  Future<UserProfile> continueWithName(String displayName) async {
+    final clean = _sanitizeName(displayName);
+    if (clean.isEmpty) {
+      throw const AuthFailure('Tell us what they should call you.');
+    }
 
-  /// Signs in with Google via `google_sign_in` v7 and ensures a Firestore profile exists.
-  Future<UserProfile> signInWithGoogle() async {
     final auth = _auth;
     final firestore = _firestore;
     if (auth == null || firestore == null) {
       throw const AuthFailure(
-        'Firebase is not configured yet. Follow SETUP.md to link your project.',
+        'Firebase is not linked yet. Local session is active.',
       );
     }
 
     try {
-      await _ensureGoogleInitialized();
-      final GoogleSignInAccount account =
-          await GoogleSignIn.instance.authenticate();
-      final String? idToken = account.authentication.idToken;
-      if (idToken == null || idToken.isEmpty) {
+      var user = auth.currentUser;
+      if (user == null) {
+        final cred = await auth.signInAnonymously();
+        user = cred.user;
+      }
+      if (user == null) {
         throw const AuthFailure(
-          'Google sign-in did not return an identity token. Check OAuth client setup.',
+          "Couldn't let you in just now. Try again in a moment.",
         );
       }
 
-      final credential = GoogleAuthProvider.credential(idToken: idToken);
-      final userCred = await auth.signInWithCredential(credential);
-      final user = userCred.user;
-      if (user == null) {
-        throw const AuthFailure('Could not load signed-in account.');
-      }
-      return await _upsertUserProfile(user);
-    } catch (e) {
-      throw AppFailure.from(e);
-    }
-  }
-
-  /// Starts Firebase phone OTP verification and resolves once SMS code is dispatched
-  /// or instant verification completes.
-  Future<PhoneVerificationResult> startPhoneVerification({
-    required String phoneNumber,
-    int? forceResendingToken,
-  }) async {
-    final auth = _auth;
-    if (auth == null) {
-      throw const AuthFailure(
-        'Firebase is not configured yet. Follow SETUP.md to link your project.',
-      );
-    }
-
-    final completer = Completer<PhoneVerificationResult>();
-
-    try {
-      await auth.verifyPhoneNumber(
-        phoneNumber: phoneNumber.trim(),
-        forceResendingToken: forceResendingToken,
-        timeout: const Duration(seconds: 60),
-        verificationCompleted: (PhoneAuthCredential credential) async {
-          try {
-            final userCred = await auth.signInWithCredential(credential);
-            final user = userCred.user;
-            if (user != null) {
-              final profile = await _upsertUserProfile(user);
-              if (!completer.isCompleted) {
-                completer.complete(
-                  PhoneVerificationResult(autoVerifiedUser: profile),
-                );
-              }
-            }
-          } catch (e) {
-            if (!completer.isCompleted) {
-              completer.completeError(AppFailure.from(e));
-            }
-          }
-        },
-        verificationFailed: (FirebaseAuthException e) {
-          if (!completer.isCompleted) {
-            completer.completeError(AppFailure.from(e));
-          }
-        },
-        codeSent: (String verificationId, int? resendToken) {
-          if (!completer.isCompleted) {
-            completer.complete(
-              PhoneVerificationResult(
-                verificationId: verificationId,
-                resendToken: resendToken,
-              ),
-            );
-          }
-        },
-        codeAutoRetrievalTimeout: (String verificationId) {
-          if (!completer.isCompleted) {
-            completer.complete(
-              PhoneVerificationResult(verificationId: verificationId),
-            );
-          }
-        },
-      );
-    } catch (e) {
-      if (!completer.isCompleted) {
-        completer.completeError(AppFailure.from(e));
-      }
-    }
-
-    return completer.future;
-  }
-
-  /// Completes phone sign-in using a 6-digit SMS code.
-  Future<UserProfile> verifySmsCode({
-    required String verificationId,
-    required String smsCode,
-    String? preferredName,
-  }) async {
-    final auth = _auth;
-    if (auth == null) {
-      throw const AuthFailure('Firebase is not configured yet.');
-    }
-
-    try {
-      final credential = PhoneAuthProvider.credential(
-        verificationId: verificationId,
-        smsCode: smsCode.trim(),
-      );
-      final userCred = await auth.signInWithCredential(credential);
-      final user = userCred.user;
-      if (user == null) {
-        throw const AuthFailure('Verification succeeded, but user was missing.');
-      }
-      if (preferredName != null && preferredName.trim().isNotEmpty) {
-        await user.updateDisplayName(preferredName.trim());
-      }
-      return await _upsertUserProfile(user, fallbackName: preferredName);
+      await user.updateDisplayName(clean);
+      return await _upsertUserProfile(user, fallbackName: clean);
     } catch (e) {
       throw AppFailure.from(e);
     }
@@ -221,7 +151,7 @@ class AuthRepository {
   Future<void> updateDisplayName(String uid, String displayName) async {
     final firestore = _firestore;
     if (firestore == null) return;
-    final clean = displayName.trim();
+    final clean = _sanitizeName(displayName);
     if (clean.isEmpty) return;
 
     try {
@@ -230,6 +160,19 @@ class AuthRepository {
         {'displayName': clean},
         SetOptions(merge: true),
       );
+
+      final userDoc = await firestore.collection('users').doc(uid).get();
+      final pairId = userDoc.data()?['pairId'] as String?;
+      if (pairId != null && pairId.isNotEmpty) {
+        final pairSnap = await firestore.collection('pairs').doc(pairId).get();
+        if (pairSnap.exists && (pairSnap.data()?['isActive'] as bool? ?? false)) {
+          await firestore.collection('pairs').doc(pairId).set({
+            'members': {
+              uid: {'displayName': clean},
+            },
+          }, SetOptions(merge: true));
+        }
+      }
     } catch (e) {
       throw AppFailure.from(e);
     }
@@ -262,26 +205,23 @@ class AuthRepository {
 
   Future<UserProfile> _upsertUserProfile(
     User user, {
-    String? fallbackName,
+    required String fallbackName,
   }) async {
     final firestore = _firestore!;
     final docRef = firestore.collection('users').doc(user.uid);
     final snapshot = await docRef.get();
     final existing = snapshot.data();
 
-    final resolvedName = (user.displayName?.trim().isNotEmpty == true)
-        ? user.displayName!.trim()
-        : (fallbackName?.trim().isNotEmpty == true)
-            ? fallbackName!.trim()
+    final resolvedName = fallbackName.isNotEmpty
+        ? fallbackName
+        : (user.displayName?.trim().isNotEmpty == true)
+            ? user.displayName!.trim()
             : (existing?['displayName'] as String?) ?? 'You';
 
     final platform = Platform.isIOS ? 'ios' : 'android';
     final profile = UserProfile(
       uid: user.uid,
       displayName: resolvedName,
-      email: user.email,
-      phoneNumber: user.phoneNumber,
-      photoUrl: user.photoURL,
       pairId: existing?['pairId'] as String?,
       fcmToken: existing?['fcmToken'] as String?,
       platform: platform,
@@ -291,9 +231,6 @@ class AuthRepository {
     await docRef.set({
       'uid': profile.uid,
       'displayName': profile.displayName,
-      if (profile.email != null) 'email': profile.email,
-      if (profile.phoneNumber != null) 'phoneNumber': profile.phoneNumber,
-      if (profile.photoUrl != null) 'photoUrl': profile.photoUrl,
       'platform': platform,
       if (!snapshot.exists) 'pairId': null,
       if (!snapshot.exists) 'createdAt': FieldValue.serverTimestamp(),
@@ -311,11 +248,14 @@ class AuthRepository {
   Future<void> signOut() async {
     try {
       await _auth?.signOut();
-      if (_googleInitialized) {
-        await GoogleSignIn.instance.signOut();
-      }
     } catch (e) {
       throw AppFailure.from(e);
     }
+  }
+
+  static String _sanitizeName(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.length <= NoorConstants.maxDisplayNameLength) return trimmed;
+    return trimmed.substring(0, NoorConstants.maxDisplayNameLength);
   }
 }

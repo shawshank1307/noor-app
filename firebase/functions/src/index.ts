@@ -8,6 +8,9 @@ interface MemberInfo {
   displayName?: string;
   fcmToken?: string;
   platform?: string;
+  statusEmoji?: string;
+  statusText?: string;
+  lastNudgeAt?: admin.firestore.Timestamp;
 }
 
 interface PairDoc {
@@ -195,3 +198,64 @@ export const onMomentReaction = onDocumentUpdated(
     }
   }
 );
+
+/**
+ * Sends a gentle "thinking of you" push notification when one partner
+ * taps the heartbeat nudge button (without cluttering the feed).
+ */
+export const onPairNudge = onDocumentUpdated("pairs/{pairId}", async (event) => {
+  const before = event.data?.before.data() as PairDoc | undefined;
+  const after = event.data?.after.data() as PairDoc | undefined;
+  if (!before || !after || !after.memberUids || after.memberUids.length !== 2) {
+    return;
+  }
+
+  const beforeMembers = before.members ?? {};
+  const afterMembers = after.members ?? {};
+
+  const senderUid = after.memberUids.find((uid) => {
+    const prevMs = beforeMembers[uid]?.lastNudgeAt?.toMillis() ?? 0;
+    const nextMs = afterMembers[uid]?.lastNudgeAt?.toMillis() ?? 0;
+    return nextMs > prevMs;
+  });
+  if (!senderUid) return;
+
+  const partnerUid = after.memberUids.find((uid) => uid !== senderUid);
+  if (!partnerUid) return;
+
+  const senderName = afterMembers[senderUid]?.displayName?.trim() || "Partner";
+  let fcmToken = afterMembers[partnerUid]?.fcmToken;
+  if (!fcmToken) {
+    const userSnap = await admin.firestore().doc(`users/${partnerUid}`).get();
+    fcmToken = userSnap.data()?.fcmToken as string | undefined;
+  }
+  if (!fcmToken) return;
+
+  try {
+    await admin.messaging().send({
+      token: fcmToken,
+      notification: {
+        title: `${senderName} is thinking of you`,
+        body: "Sent a quiet tap from Noor.",
+      },
+      data: {
+        type: "pair_nudge",
+        pairId: event.params.pairId,
+        senderUid,
+        senderName,
+      },
+      android: {
+        priority: "high",
+        notification: {
+          channelId: "noor_moments",
+        },
+      },
+      apns: {
+        headers: { "apns-priority": "10" },
+        payload: { aps: { sound: "default" } },
+      },
+    });
+  } catch (_) {
+    // Ignore stale tokens during nudge dispatch.
+  }
+});

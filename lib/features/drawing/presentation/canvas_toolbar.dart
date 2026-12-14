@@ -93,7 +93,7 @@ class CanvasToolbar extends StatelessWidget {
                 iconColor:
                     isEraser ? palette.onSentBubble : palette.textPrimary,
                 backgroundColor:
-                    isEraser ? palette.romanticAccent : Colors.white.withValues(alpha: 0.85),
+                    isEraser ? palette.romanticAccent : palette.glassTint,
                 onPressed: onToggleEraser,
               ),
               GlassIconButton(
@@ -210,13 +210,13 @@ class _BrushSizeButton extends StatelessWidget {
           height: 44,
           child: Material(
             color: selected
-                ? palette.romanticAccent.withValues(alpha: 0.14)
-                : Colors.white.withValues(alpha: 0.85),
+                ? palette.romanticAccent.withValues(alpha: 0.16)
+                : palette.glassTint,
             shape: CircleBorder(
               side: BorderSide(
                 color: selected
                     ? palette.romanticAccent
-                    : Colors.black.withValues(alpha: 0.08),
+                    : palette.outline.withValues(alpha: 0.25),
                 width: selected ? 1.5 : 1,
               ),
             ),

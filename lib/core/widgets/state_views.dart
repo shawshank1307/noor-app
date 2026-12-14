@@ -6,11 +6,11 @@ import 'package:noor/core/widgets/gold_button.dart';
 import 'package:noor/core/widgets/jaan_logo.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-/// Tasteful frosted loading state respecting reduced motion.
+/// Calm editorial loading state respecting reduced motion.
 class JaanLoadingView extends StatelessWidget {
   const JaanLoadingView({
     super.key,
-    this.message = 'Warming up your private frame...',
+    this.message = 'Opening your room...',
   });
 
   final String message;
@@ -122,7 +122,7 @@ class JaanErrorView extends StatelessWidget {
     super.key,
     required this.message,
     this.onRetry,
-    this.title = 'Could not load right now',
+    this.title = 'Something quiet paused',
   });
 
   final String title;
@@ -176,7 +176,7 @@ class JaanErrorView extends StatelessWidget {
   }
 }
 
-/// Persistent slim glass banner displayed when device is offline.
+/// Persistent slim archival banner displayed when device is offline.
 class JaanOfflineBanner extends StatelessWidget {
   const JaanOfflineBanner({super.key});
 
@@ -185,11 +185,11 @@ class JaanOfflineBanner extends StatelessWidget {
     final palette = context.jaan;
     return Semantics(
       liveRegion: true,
-      label: 'You are offline. Showing your cached moments.',
+      label: 'Offline. Saved moments stay right here.',
       child: GlassPanel(
-        borderRadius: 20,
+        borderRadius: 16,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        borderColor: palette.romanticAccent.withValues(alpha: 0.6),
+        borderColor: palette.romanticAccent.withValues(alpha: 0.48),
         child: Row(
           children: [
             Icon(
@@ -200,7 +200,7 @@ class JaanOfflineBanner extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Offline — cached moments & pending uploads stay ready.',
+                'Offline — saved moments stay right here.',
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
                       color: palette.textPrimary,
                     ),

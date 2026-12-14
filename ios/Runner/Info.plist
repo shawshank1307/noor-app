@@ -24,10 +24,23 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.noor.app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>noor</string>
+			</array>
+		</dict>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Noor uses your camera so you can snap and send a live moment to your partner.</string>
+	<string>Noor uses your camera to scan your partner's pairing QR code and capture private photo moments.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Noor lets you pick a favorite photo from your library to send to your partner.</string>
 	<key>UIBackgroundModes</key>

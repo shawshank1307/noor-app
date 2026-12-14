@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:noor/core/theme/theme_tokens.dart';
 
-/// Builds luminous light [ThemeData] using Playfair Display Italic & Inter.
+/// Builds tactile editorial [ThemeData] using Playfair Display Italic & Inter.
 class JaanTheme {
   const JaanTheme._();
 
@@ -12,8 +12,8 @@ class JaanTheme {
     required double fontSize,
     required Color color,
     FontWeight fontWeight = FontWeight.w600,
-    double height = 1.25,
-    double letterSpacing = 0.05,
+    double height = 1.22,
+    double letterSpacing = -0.25,
   }) {
     return TextStyle(
       fontFamily: displayFontFamily,
@@ -36,16 +36,16 @@ class JaanTheme {
     );
 
     final colorScheme = ColorScheme(
-      brightness: Brightness.light,
+      brightness: palette.brightness,
       primary: palette.romanticAccent,
       onPrimary: palette.onSentBubble,
       secondary: palette.accentEnd,
       onSecondary: palette.onAccent,
-      error: const Color(0xFFB72430),
-      onError: const Color(0xFFFFFFFF),
+      error: palette.isDark ? palette.romanticAccent : const Color(0xFFB72430),
+      onError: palette.onSentBubble,
       surface: palette.bgTop,
       onSurface: palette.textPrimary,
-      outline: palette.glassBorder,
+      outline: palette.outline,
     );
 
     final baseTextTheme = TextTheme(
@@ -80,21 +80,21 @@ class JaanTheme {
         fontFamily: bodyFontFamily,
         fontSize: 15.5,
         fontWeight: FontWeight.w400,
-        height: 1.4,
+        height: 1.45,
         color: palette.textPrimary,
       ),
       bodyMedium: TextStyle(
         fontFamily: bodyFontFamily,
         fontSize: 14,
         fontWeight: FontWeight.w400,
-        height: 1.4,
+        height: 1.45,
         color: palette.textSecondary,
       ),
       labelLarge: TextStyle(
         fontFamily: bodyFontFamily,
         fontSize: 15,
         fontWeight: FontWeight.w600,
-        letterSpacing: 0.15,
+        letterSpacing: 0.1,
         color: palette.onSentBubble,
       ),
       labelSmall: TextStyle(
@@ -108,7 +108,7 @@ class JaanTheme {
 
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.light,
+      brightness: palette.brightness,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: palette.bgTop,
       fontFamily: bodyFontFamily,
@@ -126,44 +126,48 @@ class JaanTheme {
         ),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: palette.textPrimary,
+        backgroundColor: palette.isDark ? palette.glassTint : palette.textPrimary,
         contentTextStyle: baseTextTheme.bodyMedium?.copyWith(
-          color: palette.bgTop,
+          color: palette.isDark ? palette.textPrimary : palette.bgTop,
         ),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(
+            color: palette.outline.withValues(alpha: 0.28),
+          ),
         ),
         behavior: SnackBarBehavior.floating,
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.white.withValues(alpha: 0.76),
+        fillColor: palette.glassTint,
         hintStyle: TextStyle(
           fontFamily: bodyFontFamily,
-          color: palette.textSecondary.withValues(alpha: 0.72),
+          color: palette.textSecondary,
           fontSize: 15,
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(23),
+          borderRadius: BorderRadius.circular(18),
           borderSide: BorderSide(
-            color: palette.shadowColor.withValues(alpha: 0.10),
+            color: palette.outline.withValues(alpha: 0.45),
             width: 1,
           ),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(23),
+          borderRadius: BorderRadius.circular(18),
           borderSide: BorderSide(
-            color: palette.shadowColor.withValues(alpha: 0.10),
+            color: palette.outline.withValues(alpha: 0.45),
             width: 1,
           ),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(23),
-          borderSide: BorderSide(color: palette.romanticAccent, width: 1.5),
+          borderRadius: BorderRadius.circular(18),
+          borderSide: BorderSide(color: palette.romanticAccent, width: 1.6),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(23),
+          borderRadius: BorderRadius.circular(18),
           borderSide: BorderSide(color: palette.romanticAccent, width: 1.5),
         ),
       ),
