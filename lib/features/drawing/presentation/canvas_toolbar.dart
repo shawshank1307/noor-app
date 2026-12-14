@@ -68,103 +68,114 @@ class CanvasToolbar extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          Wrap(
-            alignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 4,
-            runSpacing: 6,
-            children: [
-              for (final size in BrushSize.values)
-                _BrushSizeButton(
-                  brushSize: size,
-                  selected: selectedStamp == StampKind.none &&
-                      !isEraser &&
-                      selectedBrushSize == size,
-                  dotColor: isEraser ? palette.textSecondary : selectedColor,
-                  onTap: () => onSelectBrushSize(size),
-                ),
-              Container(
-                width: 1,
-                height: 22,
-                margin: const EdgeInsets.symmetric(horizontal: 2),
-                color: palette.outline.withValues(alpha: 0.25),
+          SizedBox(
+            width: double.infinity,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < BrushSize.values.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 4),
+                    _BrushSizeButton(
+                      brushSize: BrushSize.values[i],
+                      selected: selectedStamp == StampKind.none &&
+                          !isEraser &&
+                          selectedBrushSize == BrushSize.values[i],
+                      dotColor:
+                          isEraser ? palette.textSecondary : selectedColor,
+                      onTap: () => onSelectBrushSize(BrushSize.values[i]),
+                    ),
+                  ],
+                  Container(
+                    width: 1,
+                    height: 22,
+                    margin: const EdgeInsets.symmetric(horizontal: 6),
+                    color: palette.outline.withValues(alpha: 0.25),
+                  ),
+                  GlassIconButton(
+                    icon: LucideIcons.heart,
+                    tooltip: 'Heart stamp',
+                    size: 42,
+                    iconSize: 17,
+                    iconColor: selectedStamp == StampKind.heart
+                        ? palette.onSentBubble
+                        : palette.romanticAccent,
+                    backgroundColor: selectedStamp == StampKind.heart
+                        ? palette.romanticAccent
+                        : palette.glassTint,
+                    onPressed: () => onSelectStamp(
+                      selectedStamp == StampKind.heart
+                          ? StampKind.none
+                          : StampKind.heart,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  GlassIconButton(
+                    icon: LucideIcons.sparkles,
+                    tooltip: 'Sparkle stamp',
+                    size: 42,
+                    iconSize: 17,
+                    iconColor: selectedStamp == StampKind.sparkle
+                        ? palette.onSentBubble
+                        : palette.accentEnd,
+                    backgroundColor: selectedStamp == StampKind.sparkle
+                        ? palette.romanticAccent
+                        : palette.glassTint,
+                    onPressed: () => onSelectStamp(
+                      selectedStamp == StampKind.sparkle
+                          ? StampKind.none
+                          : StampKind.sparkle,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  GlassIconButton(
+                    icon: LucideIcons.eraser,
+                    tooltip: 'Eraser',
+                    size: 42,
+                    iconSize: 17,
+                    iconColor:
+                        isEraser ? palette.onSentBubble : palette.textPrimary,
+                    backgroundColor:
+                        isEraser ? palette.romanticAccent : palette.glassTint,
+                    onPressed: onToggleEraser,
+                  ),
+                  const SizedBox(width: 4),
+                  GlassIconButton(
+                    icon: LucideIcons.undo2,
+                    tooltip: 'Undo',
+                    size: 42,
+                    iconSize: 17,
+                    iconColor: canUndo
+                        ? palette.textPrimary
+                        : palette.textSecondary.withValues(alpha: 0.45),
+                    onPressed: canUndo ? onUndo : null,
+                  ),
+                  const SizedBox(width: 4),
+                  GlassIconButton(
+                    icon: LucideIcons.redo2,
+                    tooltip: 'Redo',
+                    size: 42,
+                    iconSize: 17,
+                    iconColor: canRedo
+                        ? palette.textPrimary
+                        : palette.textSecondary.withValues(alpha: 0.45),
+                    onPressed: canRedo ? onRedo : null,
+                  ),
+                  const SizedBox(width: 4),
+                  GlassIconButton(
+                    icon: LucideIcons.trash2,
+                    tooltip: 'Clear canvas',
+                    size: 42,
+                    iconSize: 17,
+                    iconColor: hasStrokes
+                        ? palette.romanticAccent
+                        : palette.textSecondary.withValues(alpha: 0.45),
+                    onPressed: hasStrokes ? onClear : null,
+                  ),
+                ],
               ),
-              GlassIconButton(
-                icon: LucideIcons.heart,
-                tooltip: 'Heart stamp',
-                size: 44,
-                iconSize: 17,
-                iconColor: selectedStamp == StampKind.heart
-                    ? palette.onSentBubble
-                    : palette.romanticAccent,
-                backgroundColor: selectedStamp == StampKind.heart
-                    ? palette.romanticAccent
-                    : palette.glassTint,
-                onPressed: () => onSelectStamp(
-                  selectedStamp == StampKind.heart
-                      ? StampKind.none
-                      : StampKind.heart,
-                ),
-              ),
-              GlassIconButton(
-                icon: LucideIcons.sparkles,
-                tooltip: 'Sparkle stamp',
-                size: 44,
-                iconSize: 17,
-                iconColor: selectedStamp == StampKind.sparkle
-                    ? palette.onSentBubble
-                    : palette.accentEnd,
-                backgroundColor: selectedStamp == StampKind.sparkle
-                    ? palette.romanticAccent
-                    : palette.glassTint,
-                onPressed: () => onSelectStamp(
-                  selectedStamp == StampKind.sparkle
-                      ? StampKind.none
-                      : StampKind.sparkle,
-                ),
-              ),
-              GlassIconButton(
-                icon: LucideIcons.eraser,
-                tooltip: 'Eraser',
-                size: 44,
-                iconSize: 17,
-                iconColor:
-                    isEraser ? palette.onSentBubble : palette.textPrimary,
-                backgroundColor:
-                    isEraser ? palette.romanticAccent : palette.glassTint,
-                onPressed: onToggleEraser,
-              ),
-              GlassIconButton(
-                icon: LucideIcons.undo2,
-                tooltip: 'Undo',
-                size: 44,
-                iconSize: 17,
-                iconColor: canUndo
-                    ? palette.textPrimary
-                    : palette.textSecondary.withValues(alpha: 0.45),
-                onPressed: canUndo ? onUndo : null,
-              ),
-              GlassIconButton(
-                icon: LucideIcons.redo2,
-                tooltip: 'Redo',
-                size: 44,
-                iconSize: 17,
-                iconColor: canRedo
-                    ? palette.textPrimary
-                    : palette.textSecondary.withValues(alpha: 0.45),
-                onPressed: canRedo ? onRedo : null,
-              ),
-              GlassIconButton(
-                icon: LucideIcons.trash2,
-                tooltip: 'Clear canvas',
-                size: 44,
-                iconSize: 17,
-                iconColor: hasStrokes
-                    ? palette.romanticAccent
-                    : palette.textSecondary.withValues(alpha: 0.45),
-                onPressed: hasStrokes ? onClear : null,
-              ),
-            ],
+            ),
           ),
         ],
       ),

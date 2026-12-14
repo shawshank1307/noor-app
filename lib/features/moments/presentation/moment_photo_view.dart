@@ -94,30 +94,37 @@ class _ProgrammaticSketchView extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(color: palette.canvasBackdrop),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          CustomPaint(
-            painter: _MinimalDoodlePainter(
-              inkColor: palette.textPrimary,
-              accentRed: palette.romanticAccent,
-              goldColor: palette.accentEnd,
-              subtleLineColor: palette.outline.withValues(alpha: 0.14),
-            ),
-          ),
-          Positioned(
-            left: 16,
-            top: 14,
-            child: Text(
-              'hand-drawn preview',
-              style: JaanTheme.serifItalic(
-                fontSize: 13,
-                color: palette.textSecondary,
-                fontWeight: FontWeight.w400,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final showLabel =
+              constraints.maxWidth >= 140 && constraints.maxHeight >= 140;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              CustomPaint(
+                painter: _MinimalDoodlePainter(
+                  inkColor: palette.textPrimary,
+                  accentRed: palette.romanticAccent,
+                  goldColor: palette.accentEnd,
+                  subtleLineColor: palette.outline.withValues(alpha: 0.14),
+                ),
               ),
-            ),
-          ),
-        ],
+              if (showLabel)
+                Positioned(
+                  left: 16,
+                  top: 14,
+                  child: Text(
+                    'hand-drawn preview',
+                    style: JaanTheme.serifItalic(
+                      fontSize: 13,
+                      color: palette.textSecondary,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -138,11 +145,14 @@ class _MinimalDoodlePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final isCompact = size.shortestSide < 120;
+    final strokeFactor = (size.shortestSide / 240).clamp(0.45, 1.0);
+
     // Subtle stationery ruled lines
     final rulePaint = Paint()
       ..color = subtleLineColor
-      ..strokeWidth = 1;
-    const step = 28.0;
+      ..strokeWidth = isCompact ? 0.6 : 1;
+    final step = isCompact ? 14.0 : 28.0;
     for (var y = step; y < size.height; y += step) {
       canvas.drawLine(Offset(0, y), Offset(size.width, y), rulePaint);
     }
@@ -155,7 +165,7 @@ class _MinimalDoodlePainter extends CustomPainter {
     final loopPaint = Paint()
       ..color = inkColor.withValues(alpha: 0.85)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.2
+      ..strokeWidth = 3.2 * strokeFactor
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
@@ -174,7 +184,7 @@ class _MinimalDoodlePainter extends CustomPainter {
     final heartPaint = Paint()
       ..color = accentRed
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.2
+      ..strokeWidth = 4.2 * strokeFactor
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
@@ -202,18 +212,19 @@ class _MinimalDoodlePainter extends CustomPainter {
     final sparkPaint = Paint()
       ..color = goldColor
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.4
+      ..strokeWidth = 2.4 * strokeFactor
       ..strokeCap = StrokeCap.round;
 
     void drawSpark(Offset center, double r) {
+      final sr = r * strokeFactor;
       canvas.drawLine(
-        Offset(center.dx, center.dy - r),
-        Offset(center.dx, center.dy + r),
+        Offset(center.dx, center.dy - sr),
+        Offset(center.dx, center.dy + sr),
         sparkPaint,
       );
       canvas.drawLine(
-        Offset(center.dx - r, center.dy),
-        Offset(center.dx + r, center.dy),
+        Offset(center.dx - sr, center.dy),
+        Offset(center.dx + sr, center.dy),
         sparkPaint,
       );
     }
